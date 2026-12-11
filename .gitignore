@@ -4,3 +4,17 @@ dist/
 .env
 uploads/*
 !uploads/.gitkeep
+
+# AI tools & agents config
+.agents/
+.claude/
+.cursor/
+.devin/
+.clineignore
+.clinerules
+.antigravity/
+.windsurf/
+.aider*
+CLAUDE.md
+AGENTS.md
+GEMINI.md
