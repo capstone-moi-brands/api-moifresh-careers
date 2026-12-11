@@ -26,6 +26,13 @@ export const swaggerSpec = {
         bearerFormat: 'JWT',
         description: 'Masukkan JWT Token dengan format: Bearer <token>',
       },
+      cookieAuth: {
+        type: 'apiKey',
+        in: 'cookie',
+        name: 'token',
+        description:
+          'JWT disimpan pada HttpOnly cookie bernama "token" dan dikirim otomatis oleh browser setelah login.',
+      },
     },
     schemas: {
       User: {
@@ -193,7 +200,8 @@ export const swaggerSpec = {
       post: {
         tags: ['Authentication'],
         summary: 'Login Akun',
-        description: 'Login menggunakan email dan password untuk mendapatkan token JWT.',
+        description:
+          'Login menggunakan email dan password untuk mendapatkan token JWT. Token dikirim pada response JSON dan juga disimpan sebagai HttpOnly cookie bernama "token".',
         requestBody: {
           required: true,
           content: {
@@ -269,6 +277,23 @@ export const swaggerSpec = {
           },
           '404': {
             description: 'User tidak ditemukan',
+          },
+        },
+      },
+    },
+    '/api/auth/logout': {
+      post: {
+        tags: ['Authentication'],
+        summary: 'Logout Akun',
+        description: 'Menghapus HttpOnly cookie "token" sehingga sesi pengguna berakhir.',
+        responses: {
+          '200': {
+            description: 'Logout berhasil',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/MessageResponse' },
+              },
+            },
           },
         },
       },

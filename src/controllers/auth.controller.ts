@@ -22,6 +22,20 @@ export const register = async (req: Request, res: Response): Promise<void> => {
             role: role || 'APPLICANT',
         });
 
+        const token = jwt.sign(
+            { id: newUser.id, role: newUser.role },
+            process.env.JWT_SECRET as string,
+            { expiresIn: '1d' }
+        );
+
+        res.cookie('token', token, {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === 'production',
+            sameSite: 'lax',
+            path: '/',
+            maxAge: 7 * 24 * 60 * 60 * 1000,
+        });
+
         res.status(201).json({ message: 'Register berhasil!', userId: newUser.id });
     } catch (error) {
         res.status(500).json({ message: 'Error server', error });
@@ -49,6 +63,14 @@ export const login = async (req: Request, res: Response): Promise<void> => {
             process.env.JWT_SECRET as string,
             { expiresIn: '1d' }
         );
+
+        res.cookie('token', token, {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === 'production',
+            sameSite: 'lax',
+            path: '/',
+            maxAge: 7 * 24 * 60 * 60 * 1000,
+        });
 
         res.status(200).json({
             message: 'Login sukses!',
@@ -88,4 +110,7 @@ export const getUserData = async (req: Request, res: Response): Promise<void> =>
     }
 };
 
-export const getMe = getUserData;
+export const logout = (_req: Request, res: Response): void => {
+    res.clearCookie('token', { path: '/' });
+    res.status(200).json({ message: 'Logout berhasil!' });
+};

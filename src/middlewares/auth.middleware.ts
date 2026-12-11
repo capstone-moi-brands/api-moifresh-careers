@@ -17,13 +17,14 @@ export interface AuthPayload {
     role: string;
 }
 
-export interface AuthRequest extends Request {
-    user?: AuthPayload;
-}
-
 export const authenticateToken = (req: Request, res: Response, next: NextFunction): void => {
+    // Utamakan token dari HttpOnly cookie, lalu fallback ke header
+    // `Authorization: Bearer <token>` (diperlukan agar Swagger /api-docs tetap bisa dipakai).
     const authHeader = req.headers.authorization;
-    const token = authHeader && authHeader.split(' ')[1];
+    const headerToken = authHeader && authHeader.startsWith('Bearer ')
+        ? authHeader.slice('Bearer '.length).trim()
+        : undefined;
+    const token = req.cookies?.token || headerToken;
 
     if (!token) {
         res.status(401).json({ message: 'Akses ditolak! Token autentikasi tidak ditemukan.' });

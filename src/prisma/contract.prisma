@@ -52,6 +52,8 @@ model Application {
   job  Job  @relation(fields: [jobId], references: [id])
 
   screeningResult ScreeningResult?
+
+  @@unique([userId, jobId])
 }
 
 model ScreeningResult {

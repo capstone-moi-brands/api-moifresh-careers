@@ -1,4 +1,6 @@
 import express, { Request, Response } from 'express';
+import cors from 'cors';
+import cookieParser from 'cookie-parser';
 import path from 'path';
 import authRoutes from './routes/auth.routes';
 import jobRoutes from './routes/job.routes';
@@ -9,6 +11,14 @@ import { setupSwagger } from './docs/swagger';
 const app = express();
 const port = process.env.PORT || 3000;
 
+app.use(cors({
+    origin: 'http://localhost:5173',
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+    credentials: true,
+}));
+
+app.use(cookieParser());
 app.use(express.json());
 app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
 
@@ -27,7 +37,7 @@ app.get('/', (req: Request, res: Response) => {
     });
 });
 
-app.use((err: any, _req: Request, res: Response, _next: express.NextFunction) => {
+app.use((err: Error, _req: Request, res: Response, _next: express.NextFunction) => {
     if (err.name === 'MulterError') {
         res.status(400).json({ message: `Upload error: ${err.message}` });
         return;
@@ -35,7 +45,4 @@ app.use((err: any, _req: Request, res: Response, _next: express.NextFunction) =>
     res.status(500).json({ message: err.message || 'Internal server error' });
 });
 
-app.listen(port, () => {
-    console.log(`Server is running on http://localhost:${port}`);
-    console.log(`Swagger docs available at http://localhost:${port}/api-docs`);
-});
+app.listen(port);

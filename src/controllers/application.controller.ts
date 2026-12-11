@@ -2,6 +2,26 @@ import { Request, Response } from 'express';
 import { db } from '../prisma/db';
 import { evaluateAndSaveAIScreening } from './screening.controller';
 
+// Mendeteksi pelanggaran unique constraint (lamaran ganda pada lowongan yang sama).
+// Prisma 7 memakai kode `P2002`; Prisma 8 menampilkan `SqlQueryError` driver dengan
+// `sqlState` `23505` (unique_violation). Keduanya ditangani agar aman lintas versi.
+const isDuplicateApplicationError = (error: unknown): boolean => {
+    if (!error || typeof error !== 'object') return false;
+
+    const err = error as {
+        code?: unknown;
+        sqlState?: unknown;
+        cause?: unknown;
+    };
+
+    if (err.code === 'P2002') return true;
+    if (err.sqlState === '23505' || err.code === '23505') return true;
+
+    return err.cause !== undefined && err.cause !== error && isDuplicateApplicationError(err.cause);
+};
+
+const DUPLICATE_APPLICATION_MESSAGE = 'Anda sudah melamar pada lowongan ini.';
+
 export const applyJob = async (req: Request, res: Response): Promise<void> => {
     try {
         const userId = req.user?.id;
@@ -42,16 +62,26 @@ export const applyJob = async (req: Request, res: Response): Promise<void> => {
             .first();
 
         if (existingApplication) {
-            res.status(400).json({ message: 'Anda sudah pernah mengajukan lamaran untuk lowongan ini!' });
+            res.status(409).json({ message: DUPLICATE_APPLICATION_MESSAGE });
             return;
         }
 
-        const newApplication = await db.orm.public.Application.create({
-            userId: String(userId),
-            jobId: String(jobId),
-            cvUrl: String(cvUrl),
-            status: 'PENDING',
-        });
+        let newApplication;
+        try {
+            newApplication = await db.orm.public.Application.create({
+                userId: String(userId),
+                jobId: String(jobId),
+                cvUrl: String(cvUrl),
+                status: 'PENDING',
+            });
+        } catch (createError) {
+            // Menangkap double-submit bersamaan yang lolos dari pengecekan di atas.
+            if (isDuplicateApplicationError(createError)) {
+                res.status(409).json({ message: DUPLICATE_APPLICATION_MESSAGE });
+                return;
+            }
+            throw createError;
+        }
 
         let screeningResult = null;
         try {

@@ -615,7 +615,14 @@
                   "id"
                 ]
               },
-              "uniques": []
+              "uniques": [
+                {
+                  "columns": [
+                    "userId",
+                    "jobId"
+                  ]
+                }
+              ]
             },
             "Job": {
               "checks": [
@@ -863,7 +870,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "846022dc81670c1cf49d65b05e3074263718c7e2477a06073d004a229239f9cb"
+    "storageHash": "534f382501d520822e26c8472fc66f07211f20c921f4c0b37726b5089ae97da0"
   },
   "execution": {
     "executionHash": "59bbca5e4e7e595b5a8dc6218df83b19c3aab0e02f132ff84380abb92173beb1",
