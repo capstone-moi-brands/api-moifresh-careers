@@ -69,6 +69,15 @@ export const swaggerSpec = {
             enum: ['PENDING', 'SCREENED', 'ACCEPTED', 'REJECTED'],
             example: 'PENDING',
           },
+          expectedSalary: { type: 'string', nullable: true, example: '5000000' },
+          qualification: { type: 'string', nullable: true, example: 'S1 Teknik Informatika' },
+          coverLetter: { type: 'string', nullable: true, example: 'Saya sangat tertarik dengan posisi ini...' },
+          questionnaireAnswers: {
+            type: 'string',
+            nullable: true,
+            description: 'Jawaban kuesioner pelamar (disimpan sebagai string JSON)',
+            example: '{"bersedia_shift":"ya"}',
+          },
           createdAt: { type: 'string', format: 'date-time' },
           user: { $ref: '#/components/schemas/User' },
           job: { $ref: '#/components/schemas/Job' },
@@ -619,6 +628,32 @@ export const swaggerSpec = {
                     type: 'string',
                     description: 'URL alternatif CV jika tidak mengunggah file langsung',
                     example: 'https://example.com/my-cv.pdf',
+                  },
+                  expectedSalary: {
+                    type: 'string',
+                    description: 'Ekspektasi gaji pelamar (contoh: "5000000" atau "Rp 5.000.000")',
+                  },
+                  qualification: {
+                    type: 'string',
+                    description: 'Kualifikasi/pendidikan terakhir pelamar',
+                  },
+                  coverLetter: {
+                    type: 'string',
+                    description: 'Surat lamaran / cover letter pelamar',
+                  },
+                  questionnaire: {
+                    type: 'string',
+                    description: 'Jawaban kuesioner pelamar (string JSON)',
+                  },
+                  optOutScreening: {
+                    type: 'boolean',
+                    description:
+                      'Set true untuk melewati AI Screening otomatis. AI Screening selalu dijalankan kecuali pelamar secara eksplisit memilih manual.',
+                  },
+                  screeningMethod: {
+                    type: 'string',
+                    enum: ['auto', 'manual'],
+                    description: 'Set "manual" agar AI Screening tidak dijalankan otomatis.',
                   },
                 },
               },

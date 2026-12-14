@@ -46,6 +46,12 @@ model Application {
   jobId     String
   cvUrl     String
   status    ApplicationStatus @default(PENDING)
+  // Field tambahan opsional dari form pelamaran (semuanya nullable agar migrasi
+  // bersifat aditif dan tidak merusak data/migrasi yang sudah ada).
+  expectedSalary       String?
+  qualification        String?
+  coverLetter          String?
+  questionnaireAnswers String?
   createdAt DateTime          @default(now()) @onCreate(now())
 
   user User @relation(fields: [userId], references: [id])

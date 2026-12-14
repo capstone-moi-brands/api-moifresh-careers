@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { db } from '../prisma/db';
+import { requestScreening, type ScreeningOutcome } from '../services/screening.service';
 
 export const evaluateAndSaveAIScreening = async (applicationId: string) => {
     const application = await db.orm.public.Application
@@ -11,47 +12,39 @@ export const evaluateAndSaveAIScreening = async (applicationId: string) => {
     if (!application) return null;
 
     const candidateName = application.user?.name || 'Pelamar';
-    const jobTitle = application.job?.title || 'Posisi Pekerjaan';
-    const brand = application.job?.brand || 'MOI Brands';
-    const jobRequirements = application.job?.requirements || '-';
-    const jobDescription = application.job?.description || '-';
-    const cvUrl = application.cvUrl;
+    const jobTitle = application.job?.title || '';
+    const desiredPosition = application.job?.title || 'Posisi Pekerjaan';
 
-    const baseScores = [78, 82, 85, 88, 92, 95];
-    const randomIndex = Math.floor(Math.random() * baseScores.length);
-    let aiScore = baseScores[randomIndex];
-    let aiInsight = `Kandidat ${candidateName} memiliki latar belakang dan kompetensi yang relevan dengan posisi ${jobTitle} pada brand ${brand}. Disarankan untuk dijadwalkan wawancara teknis.`;
-
-    const aiServiceUrl = process.env.AI_SERVICE_URL;
-
-    if (aiServiceUrl && aiServiceUrl.trim() !== '') {
-        try {
-            const response = await fetch(aiServiceUrl, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    candidateName,
-                    jobTitle,
-                    brand,
-                    jobRequirements,
-                    jobDescription,
-                    cvUrl,
-                }),
-            });
-
-            if (response.ok) {
-                const data: any = await response.json();
-                if (typeof data.aiScore === 'number') {
-                    aiScore = Math.min(100, Math.max(0, Math.round(data.aiScore)));
-                }
-                if (typeof data.aiInsight === 'string') {
-                    aiInsight = data.aiInsight;
-                }
-            }
-        } catch (fetchErr) {
-            console.warn('AI Service tim belum aktif, menggunakan evaluasi lokal sementara:', fetchErr);
-        }
+    // Panggil layanan MOI Screening FastAPI. `requestScreening` sudah menangani
+    // timeout/error di dalamnya, namun tetap dibungkus try/catch sebagai lapisan
+    // pertahanan agar kegagalan screening tidak pernah menggagalkan pengajuan.
+    let outcome: ScreeningOutcome | null = null;
+    try {
+        outcome = await requestScreening(
+            {
+                candidateId: application.userId ?? null,
+                fullName: candidateName,
+                education: null,
+                desiredPosition,
+            },
+            jobTitle
+        );
+    } catch (error) {
+        // Log detail error (tanpa PII mentah kandidat maupun SCREENING_API_KEY).
+        console.error(
+            `Evaluasi screening AI gagal untuk lamaran ${applicationId}; lamaran tetap diproses tanpa hasil screening.`,
+            error
+        );
+        outcome = null;
     }
+
+    if (!outcome) {
+        // Service gagal/timeout: jangan menyimpan skor palsu. Status dibiarkan
+        // tetap PENDING sehingga POST /api/applications tetap sukses (201).
+        return null;
+    }
+
+    const { aiScore, aiInsight } = outcome;
 
     const existingScreening = await db.orm.public.ScreeningResult
         .where({ applicationId: String(applicationId) })
@@ -85,7 +78,20 @@ export const screenApplication = async (req: Request, res: Response): Promise<vo
 
         const screeningResult = await evaluateAndSaveAIScreening(String(applicationId));
         if (!screeningResult) {
-            res.status(404).json({ message: 'Lamaran tidak ditemukan!' });
+            // Bedakan antara lamaran yang tidak ada dengan layanan screening
+            // yang sedang tidak tersedia (timeout/gagal merespons).
+            const application = await db.orm.public.Application
+                .where({ id: String(applicationId) })
+                .first();
+
+            if (!application) {
+                res.status(404).json({ message: 'Lamaran tidak ditemukan!' });
+                return;
+            }
+
+            res.status(503).json({
+                message: 'Layanan screening sedang tidak tersedia. Silakan coba beberapa saat lagi.',
+            });
             return;
         }
 

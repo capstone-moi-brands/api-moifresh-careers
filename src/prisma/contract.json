@@ -76,6 +76,13 @@
         "models": {
           "Application": {
             "fields": {
+              "coverLetter": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "createdAt": {
                 "nullable": false,
                 "type": {
@@ -93,6 +100,13 @@
                   "kind": "scalar"
                 }
               },
+              "expectedSalary": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "id": {
                 "nullable": false,
                 "type": {
@@ -102,6 +116,20 @@
               },
               "jobId": {
                 "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "qualification": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "questionnaireAnswers": {
+                "nullable": true,
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
@@ -180,17 +208,29 @@
             },
             "storage": {
               "fields": {
+                "coverLetter": {
+                  "column": "coverLetter"
+                },
                 "createdAt": {
                   "column": "createdAt"
                 },
                 "cvUrl": {
                   "column": "cvUrl"
                 },
+                "expectedSalary": {
+                  "column": "expectedSalary"
+                },
                 "id": {
                   "column": "id"
                 },
                 "jobId": {
                   "column": "jobId"
+                },
+                "qualification": {
+                  "column": "qualification"
+                },
+                "questionnaireAnswers": {
+                  "column": "questionnaireAnswers"
                 },
                 "status": {
                   "column": "status"
@@ -504,6 +544,11 @@
                 }
               ],
               "columns": {
+                "coverLetter": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "createdAt": {
                   "codecId": "pg/timestamptz-date@1",
                   "dataType": "pg/timestamptz",
@@ -521,6 +566,11 @@
                   "dataType": "pg/text",
                   "nullable": false
                 },
+                "expectedSalary": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "id": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -530,6 +580,16 @@
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
+                },
+                "qualification": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "questionnaireAnswers": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
                 },
                 "status": {
                   "codecId": "pg/text@1",
@@ -870,7 +930,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "534f382501d520822e26c8472fc66f07211f20c921f4c0b37726b5089ae97da0"
+    "storageHash": "22d05ec53b64af3a39d677153cc00d45cd7ab7020f467bb39727e15742105224"
   },
   "execution": {
     "executionHash": "59bbca5e4e7e595b5a8dc6218df83b19c3aab0e02f132ff84380abb92173beb1",

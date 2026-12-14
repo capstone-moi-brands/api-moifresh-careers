@@ -141,16 +141,46 @@ export const updateJobStatus = async (req: Request, res: Response): Promise<void
 export const deleteJob = async (req: Request, res: Response): Promise<void> => {
     try {
         const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+        const jobId = String(id);
 
-        const existingJob = await db.orm.public.Job.where({ id: id as string }).first();
-        if (!existingJob) {
-            res.status(404).json({ message: 'Lowongan pekerjaan tidak ditemukan!' });
+        // Hapus lowongan beserta seluruh data lamaran (Application) dan hasil
+        // screening (ScreeningResult) terkait secara atomik dalam satu transaksi.
+        // Urutan penting: record anak dihapus lebih dahulu agar tidak melempar
+        // Foreign Key Constraint Error saat menghapus record Job.
+        const jobExisted = await db.transaction(async (tx) => {
+            const existingJob = await tx.orm.public.Job.where({ id: jobId }).first();
+            if (!existingJob) {
+                return false;
+            }
+
+            const applications = await tx.orm.public.Application
+                .where({ jobId })
+                .select('id')
+                .all();
+
+            const applicationIds = applications.map((application) => application.id);
+
+            if (applicationIds.length > 0) {
+                await tx.orm.public.ScreeningResult
+                    .where((screeningResult) => screeningResult.applicationId.in(applicationIds))
+                    .deleteAll();
+            }
+
+            await tx.orm.public.Application.where({ jobId }).deleteAll();
+
+            await tx.orm.public.Job.where({ id: jobId }).delete();
+
+            return true;
+        });
+
+        if (!jobExisted) {
+            res.status(404).json({ message: 'Lowongan tidak ditemukan' });
             return;
         }
 
-        await db.orm.public.Job.where({ id: id as string }).delete();
-
-        res.status(200).json({ message: 'Lowongan pekerjaan berhasil dihapus!' });
+        res.status(200).json({
+            message: 'Lowongan dan seluruh data lamaran terkait berhasil dihapus',
+        });
     } catch (error) {
         res.status(500).json({ message: 'Error server', error });
     }

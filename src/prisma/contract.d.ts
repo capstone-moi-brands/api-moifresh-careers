@@ -23,7 +23,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'534f382501d520822e26c8472fc66f07211f20c921f4c0b37726b5089ae97da0'>;
+  StorageHashBase<'22d05ec53b64af3a39d677153cc00d45cd7ab7020f467bb39727e15742105224'>;
 export type ExecutionHash =
   ExecutionHashBase<'59bbca5e4e7e595b5a8dc6218df83b19c3aab0e02f132ff84380abb92173beb1'>;
 export type ProfileHash =
@@ -342,10 +342,14 @@ export type StorageColumnInputTypes = ColumnTypesFromStorage<
 
 export namespace Models {
   export type public_Application = {
+    coverLetter: FieldOutputTypes['public']['Application']['coverLetter'];
     createdAt: FieldOutputTypes['public']['Application']['createdAt'];
     cvUrl: FieldOutputTypes['public']['Application']['cvUrl'];
+    expectedSalary: FieldOutputTypes['public']['Application']['expectedSalary'];
     id: FieldOutputTypes['public']['Application']['id'];
     jobId: FieldOutputTypes['public']['Application']['jobId'];
+    qualification: FieldOutputTypes['public']['Application']['qualification'];
+    questionnaireAnswers: FieldOutputTypes['public']['Application']['questionnaireAnswers'];
     status: FieldOutputTypes['public']['Application']['status'];
     userId: FieldOutputTypes['public']['Application']['userId'];
     job: public_Job;
@@ -414,6 +418,12 @@ type ContractBase = Omit<
           readonly table: {
             readonly Application: {
               columns: {
+                readonly coverLetter: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly createdAt: {
                   readonly dataType: 'pg/timestamptz';
                   readonly codecId: 'pg/timestamptz-date@1';
@@ -428,6 +438,12 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
+                readonly expectedSalary: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly id: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
@@ -438,6 +454,18 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly qualification: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly questionnaireAnswers: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
                   readonly many: false;
                 };
                 readonly status: {
@@ -701,6 +729,10 @@ type ContractBase = Omit<
         readonly models: {
           readonly Application: {
             readonly fields: {
+              readonly coverLetter: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly createdAt: {
                 readonly nullable: false;
                 readonly type: {
@@ -713,12 +745,24 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly expectedSalary: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly id: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly jobId: {
                 readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly qualification: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly questionnaireAnswers: {
+                readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly status: {
@@ -766,10 +810,14 @@ type ContractBase = Omit<
               readonly table: 'Application';
               readonly namespaceId: 'public';
               readonly fields: {
+                readonly coverLetter: { readonly column: 'coverLetter' };
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly cvUrl: { readonly column: 'cvUrl' };
+                readonly expectedSalary: { readonly column: 'expectedSalary' };
                 readonly id: { readonly column: 'id' };
                 readonly jobId: { readonly column: 'jobId' };
+                readonly qualification: { readonly column: 'qualification' };
+                readonly questionnaireAnswers: { readonly column: 'questionnaireAnswers' };
                 readonly status: { readonly column: 'status' };
                 readonly userId: { readonly column: 'userId' };
               };

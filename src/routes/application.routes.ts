@@ -8,12 +8,12 @@ import {
     updateApplicationStatus,
 } from '../controllers/application.controller';
 import { authenticateToken, authorizeRoles } from '../middlewares/auth.middleware';
-import { uploadCV } from '../middlewares/upload.middleware';
+import { uploadApplicationFiles } from '../middlewares/upload.middleware';
 
 const router = Router();
 
 router.get('/', authenticateToken, authorizeRoles('HR'), getAllApplications);
-router.post('/', authenticateToken, authorizeRoles('APPLICANT'), uploadCV.single('cv'), applyJob);
+router.post('/', authenticateToken, authorizeRoles('APPLICANT'), uploadApplicationFiles, applyJob);
 router.get('/my', authenticateToken, authorizeRoles('APPLICANT'), getMyApplications);
 router.get('/me', authenticateToken, authorizeRoles('APPLICANT'), getMyApplications);
 router.get('/job/:jobId', authenticateToken, authorizeRoles('HR'), getApplicationsByJob);

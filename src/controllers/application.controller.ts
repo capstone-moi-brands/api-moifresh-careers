@@ -22,6 +22,88 @@ const isDuplicateApplicationError = (error: unknown): boolean => {
 
 const DUPLICATE_APPLICATION_MESSAGE = 'Anda sudah melamar pada lowongan ini.';
 
+// Nama field yang diprioritaskan sebagai CV bila berkas dikirim dalam bentuk
+// objek `req.files` (hasil `upload.fields()`), disusun dari yang paling umum.
+const CV_FIELD_PRIORITY = ['cv', 'resume', 'suratLamaran', 'coverLetter', 'cvFile', 'file', 'document'];
+
+// Mengambil berkas CV utama dari `req` secara fleksibel agar tidak bergantung
+// pada satu nama field saja. Mendukung:
+// - `req.file` (upload.single),
+// - `req.files` berupa objek { [fieldName]: File[] } (upload.fields), dan
+// - `req.files` berupa array File[] (upload.any) -> ambil berkas pertama.
+const extractCvFile = (req: Request): Express.Multer.File | undefined => {
+    if (req.file) {
+        return req.file;
+    }
+
+    const files = req.files;
+    if (!files) {
+        return undefined;
+    }
+
+    if (Array.isArray(files)) {
+        return files[0];
+    }
+
+    for (const fieldName of CV_FIELD_PRIORITY) {
+        const candidate = files[fieldName];
+        if (candidate && candidate.length > 0) {
+            return candidate[0];
+        }
+    }
+
+    // Fallback terakhir: berkas pertama dari field mana pun yang tersedia.
+    const firstField = Object.values(files)[0];
+    return firstField && firstField.length > 0 ? firstField[0] : undefined;
+};
+
+// Menormalkan nilai skalar dari `req.body` (data multipart selalu berupa string)
+// menjadi `string | undefined` agar aman disimpan ke kolom teks Application.
+const toOptionalString = (value: unknown): string | undefined => {
+    if (value === undefined || value === null) return undefined;
+    if (typeof value === 'string') {
+        const trimmed = value.trim();
+        return trimmed.length > 0 ? trimmed : undefined;
+    }
+    if (typeof value === 'number' || typeof value === 'boolean') {
+        return String(value);
+    }
+    return undefined;
+};
+
+// Jawaban kuesioner dapat dikirim sebagai string maupun objek/array; simpan
+// sebagai string JSON agar muat pada kolom teks `questionnaireAnswers`.
+const toQuestionnaireAnswers = (value: unknown): string | undefined => {
+    if (value === undefined || value === null) return undefined;
+    if (typeof value === 'string') {
+        const trimmed = value.trim();
+        return trimmed.length > 0 ? trimmed : undefined;
+    }
+    if (typeof value === 'object') {
+        try {
+            const serialized = JSON.stringify(value);
+            return serialized && serialized !== '{}' ? serialized : undefined;
+        } catch {
+            return undefined;
+        }
+    }
+    return undefined;
+};
+
+// Mengenali penanda boolean dari body multipart ("true"/"1") maupun JSON (true/1).
+const isTruthyFlag = (value: unknown): boolean =>
+    value === true || value === 1 || value === 'true' || value === '1';
+
+// AI screening hanya boleh dilewati bila pelamar secara EKSPLISIT memintanya,
+// yaitu `optOutScreening === true` (atau "true"/"1") atau `screeningMethod = 'manual'`.
+const isScreeningOptedOut = (body: Record<string, unknown>): boolean => {
+    if (isTruthyFlag(body['optOutScreening']) || isTruthyFlag(body['optOut'])) {
+        return true;
+    }
+    const method = String(body['screeningMethod'] ?? '').trim().toLowerCase();
+    return method === 'manual' || method === 'off' || method === 'none';
+};
+
 export const applyJob = async (req: Request, res: Response): Promise<void> => {
     try {
         const userId = req.user?.id;
@@ -30,15 +112,17 @@ export const applyJob = async (req: Request, res: Response): Promise<void> => {
             return;
         }
 
-        const { jobId } = req.body;
+        const body = (req.body ?? {}) as Record<string, unknown>;
+        const { jobId } = body;
         if (!jobId) {
             res.status(400).json({ message: 'Field jobId wajib disertakan!' });
             return;
         }
 
-        let cvUrl = req.body.cvUrl;
-        if (req.file) {
-            cvUrl = `/uploads/cvs/${req.file.filename}`;
+        let cvUrl: unknown = body['cvUrl'];
+        const cvFile = extractCvFile(req);
+        if (cvFile) {
+            cvUrl = `/uploads/cvs/${cvFile.filename}`;
         }
 
         if (!cvUrl) {
@@ -66,6 +150,14 @@ export const applyJob = async (req: Request, res: Response): Promise<void> => {
             return;
         }
 
+        // Field tambahan dari form pelamaran dipetakan ke kolom Application.
+        const expectedSalary = toOptionalString(body['expectedSalary']);
+        const qualification = toOptionalString(body['qualification']);
+        const coverLetter = toOptionalString(body['coverLetter']);
+        const questionnaireAnswers = toQuestionnaireAnswers(
+            body['questionnaireAnswers'] ?? body['questionnaire'] ?? body['answers']
+        );
+
         let newApplication;
         try {
             newApplication = await db.orm.public.Application.create({
@@ -73,6 +165,10 @@ export const applyJob = async (req: Request, res: Response): Promise<void> => {
                 jobId: String(jobId),
                 cvUrl: String(cvUrl),
                 status: 'PENDING',
+                expectedSalary,
+                qualification,
+                coverLetter,
+                questionnaireAnswers,
             });
         } catch (createError) {
             // Menangkap double-submit bersamaan yang lolos dari pengecekan di atas.
@@ -83,19 +179,45 @@ export const applyJob = async (req: Request, res: Response): Promise<void> => {
             throw createError;
         }
 
+        // AI Screening Railway SELALU dijalankan otomatis saat pelamar mengunggah CV,
+        // kecuali pelamar secara eksplisit memilih screening manual.
+        const optOutScreening = isScreeningOptedOut(body);
+
         let screeningResult = null;
-        try {
-            screeningResult = await evaluateAndSaveAIScreening(newApplication.id);
-        } catch (aiError) {
-            console.error('Auto AI screening error:', aiError);
+        if (!optOutScreening) {
+            try {
+                screeningResult = await evaluateAndSaveAIScreening(newApplication.id);
+            } catch (error) {
+                // Log detail error (tanpa PII mentah kandidat maupun SCREENING_API_KEY).
+                console.error(
+                    `Auto AI screening gagal untuk lamaran ${newApplication.id}; lamaran tetap tersimpan tanpa hasil screening.`,
+                    error
+                );
+            }
         }
 
+        const finalStatus = screeningResult ? 'SCREENED' : 'PENDING';
+
         res.status(201).json({
-            message: 'Lamaran pekerjaan berhasil dikirim dan otomatis di-screening oleh AI!',
+            message: optOutScreening
+                ? 'Lamaran pekerjaan berhasil dikirim! (AI screening dilewati atas permintaan pelamar)'
+                : screeningResult
+                    ? 'Lamaran pekerjaan berhasil dikirim dan otomatis di-screening oleh AI!'
+                    : 'Lamaran pekerjaan berhasil dikirim!',
             application: {
                 ...newApplication,
-                status: screeningResult ? 'SCREENED' : 'PENDING',
+                status: finalStatus,
                 screeningResult,
+            },
+            metadata: {
+                expectedSalary: newApplication.expectedSalary ?? null,
+                qualification: newApplication.qualification ?? null,
+                coverLetter: newApplication.coverLetter ?? null,
+                questionnaireAnswers: newApplication.questionnaireAnswers ?? null,
+                screening: {
+                    optedOut: optOutScreening,
+                    performed: Boolean(screeningResult),
+                },
             },
         });
     } catch (error) {
@@ -197,6 +319,7 @@ export const getApplicationsByJob = async (req: Request, res: Response): Promise
         const applications = await db.orm.public.Application
             .where({ jobId: String(jobId) })
             .include('user')
+            .include('job')
             .include('screeningResult')
             .orderBy((a) => a.createdAt.desc())
             .all();

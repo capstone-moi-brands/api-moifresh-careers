@@ -19,17 +19,54 @@ const storage = multer.diskStorage({
     },
 });
 
+// Hanya berkas dokumen yang diizinkan (PDF serta Word DOC/DOCX). Filter ini
+// dipakai bersama oleh `uploadCV` maupun `uploadApplicationFiles` agar CV dan
+// dokumen pendukung lain tidak bisa disamarkan sebagai gambar/arsip/executable.
+const ALLOWED_MIME_TYPES = [
+    'application/pdf',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+];
+
+const fileFilter: multer.Options['fileFilter'] = (_req, file, cb) => {
+    if (ALLOWED_MIME_TYPES.includes(file.mimetype)) {
+        cb(null, true);
+    } else {
+        cb(new Error('Format file tidak didukung! Hanya file PDF atau dokumen (DOC/DOCX) yang diperbolehkan.'));
+    }
+};
+
+// Nama field yang lazim dipakai front-end saat mengirim berkas lamaran.
+// Dipakai oleh controller saat mengekstrak CV dari `req.files` bentuk objek.
+export const APPLICATION_FILE_FIELDS = [
+    'cv',
+    'resume',
+    'coverLetter',
+    'suratLamaran',
+    'cvFile',
+    'file',
+    'document',
+];
+
+// Dipertahankan untuk kompatibilitas (mis. endpoint lain yang hanya butuh satu CV).
 export const uploadCV = multer({
     storage,
     limits: {
         fileSize: 5 * 1024 * 1024,
     },
-    fileFilter: (_req, file, cb) => {
-        const allowedTypes = ['application/pdf'];
-        if (allowedTypes.includes(file.mimetype)) {
-            cb(null, true);
-        } else {
-            cb(new Error('Format file tidak didukung! Hanya file PDF yang diperbolehkan.'));
-        }
-    },
+    fileFilter,
 });
+
+// Middleware fleksibel untuk POST /api/applications. Memakai `upload.any()`
+// sehingga menerima berkas dari field apa pun (cv, resume, coverLetter,
+// suratLamaran, file, dst.) dan tidak lagi memicu MulterError
+// "Unexpected file field". Tipe berkas tetap dibatasi PDF/dokumen melalui
+// `fileFilter`, dan jumlah serta ukuran berkas dibatasi agar tidak disalahgunakan.
+export const uploadApplicationFiles = multer({
+    storage,
+    limits: {
+        fileSize: 5 * 1024 * 1024,
+        files: 5,
+    },
+    fileFilter,
+}).any();
