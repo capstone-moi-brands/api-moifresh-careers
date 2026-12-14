@@ -1,5 +1,6 @@
+import 'dotenv/config';
 import express, { Request, Response } from 'express';
-import cors from 'cors';
+import cors, { CorsOptions } from 'cors';
 import cookieParser from 'cookie-parser';
 import path from 'path';
 import authRoutes from './routes/auth.routes';
@@ -11,12 +12,42 @@ import { setupSwagger } from './docs/swagger';
 const app = express();
 const port = process.env.PORT || 3000;
 
-app.use(cors({
-    origin: 'http://localhost:5173',
+// Origin yang selalu diizinkan untuk development lokal (Vite dev server).
+const DEFAULT_DEV_ORIGINS = ['http://localhost:5173'];
+
+// Baca CLIENT_URL dari environment secara dinamis. Mendukung beberapa origin
+// yang dipisahkan koma, mis.:
+//   CLIENT_URL="https://moibrands.vercel.app,https://www.moibrands.com"
+const envOrigins = (process.env.CLIENT_URL ?? '')
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter((origin) => origin.length > 0);
+
+// Gabungkan origin dari environment dengan origin default development (unik).
+const allowedOrigins = Array.from(new Set([...DEFAULT_DEV_ORIGINS, ...envOrigins]));
+
+const corsOptions: CorsOptions = {
+    origin(origin, callback) {
+        // Izinkan request tanpa header Origin (curl, Postman, server-to-server, same-origin).
+        if (!origin || allowedOrigins.includes(origin)) {
+            callback(null, true);
+            return;
+        }
+        // Origin tidak diizinkan: jangan set header CORS (browser akan memblokir),
+        // tetapi jangan melempar error agar tidak menghasilkan HTTP 500.
+        callback(null, false);
+    },
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
     credentials: true,
-}));
+    optionsSuccessStatus: 204,
+};
+
+// CORS harus dipasang sebelum route apa pun agar preflight OPTIONS tertangani lebih dulu.
+app.use(cors(corsOptions));
+
+// Tangani preflight OPTIONS secara eksplisit untuk semua path.
+app.options(/.*/, cors(corsOptions));
 
 app.use(cookieParser());
 app.use(express.json());
