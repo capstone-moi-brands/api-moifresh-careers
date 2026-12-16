@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { db } from '../prisma/db';
-import { requestScreening, type ScreeningOutcome } from '../services/screening.service';
+import { requestScreening, extractRequiredSkills, type ScreeningOutcome } from '../services/screening.service';
 import { buildCandidateProfile, extractCvText } from '../services/cv-analysis.service';
 
 /** Serialisasi aman ke string JSON (dipakai untuk kolom daftar/objek). */
@@ -220,16 +220,36 @@ export const rescreenApplication = async (req: Request, res: Response): Promise<
             return;
         }
 
+        // Data lowongan terbaru yang dipakai AI + `required_skills` dinamis yang
+        // dikirim ke payload. Dicatat ringkas untuk verifikasi (tanpa PII kandidat).
+        const jobTitle = application.job?.title ?? '';
+        const jobRequirements = application.job?.requirements ?? '';
+        const jobDescription = application.job?.description ?? '';
+        const requiredSkills = extractRequiredSkills(jobRequirements, jobDescription);
+
+        console.log(
+            `[rescreen] application=${applicationId} | job.title="${jobTitle}" | ` +
+                `job.requirements="${jobRequirements}" | required_skills=${JSON.stringify(requiredSkills)}`
+        );
+
         // `evaluateAndSaveAIScreening` memanggil `requestScreening` ulang dengan data
         // lowongan terbaru lalu meng-upsert `ScreeningResult` (update bila sudah ada,
         // create bila belum) dan menandai lamaran sebagai SCREENED/COMPLETED.
         const screeningResult = await evaluateAndSaveAIScreening(String(applicationId));
         if (!screeningResult) {
+            console.warn(
+                `[rescreen] application=${applicationId} | aiScore=- (layanan screening gagal/tidak tersedia)`
+            );
             res.status(503).json({
                 message: 'Layanan screening sedang tidak tersedia. Silakan coba beberapa saat lagi.',
             });
             return;
         }
+
+        console.log(
+            `[rescreen] application=${applicationId} | aiScore=${screeningResult.aiScore} | ` +
+                `decision=${screeningResult.decision ?? '-'} | mode=${screeningResult.mode ?? '-'}`
+        );
 
         res.status(200).json({
             message: 'Screening AI berhasil dijalankan ulang dengan data lowongan terbaru!',

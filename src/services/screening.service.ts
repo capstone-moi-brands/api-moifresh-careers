@@ -2,10 +2,15 @@
  * Service helper untuk layanan MOI Screening (FastAPI).
  *
  * Tugas:
- * - Memetakan judul/posisi lowongan -> kode resmi MOI (MOI-OPS-01, dst).
+ * - Memetakan judul/posisi lowongan -> kode resmi MOI (MOI-OPS-01, dst) HANYA bila
+ *   judulnya benar-benar cocok. Judul non-F&B (mis. "Software Engineer") TIDAK
+ *   dipetakan ke kode F&B, melainkan memakai slug dinamis dari `job.title`/`job.id`
+ *   (`buildDynamicJobId`) agar layanan AI tidak memuat rubrik hardcoded F&B.
  * - Memanggil endpoint `POST ${SCREENING_BASE_URL}/screen` (atau `MOI_SCREENING_API_URL`)
  *   dengan header `X-API-Key`.
  * - Menormalkan response JSON agar mudah disimpan ke Prisma.
+ * - Fallback evaluasi skill LOKAL (`evaluateRequiredSkillsLocally`) berbasis
+ *   `required_skills` lowongan + isi CV ketika layanan AI gagal/template F&B.
  *
  * Catatan keamanan:
  * - `SCREENING_API_KEY` HANYA dikirim sebagai header `X-API-Key` dan tidak
@@ -41,8 +46,15 @@ export const MOI_JOB_CODES: Record<MoiJobId, string> = {
     'MOI-BD-01': 'Business Development',
 };
 
-/** Fallback bila judul lowongan tidak dikenali. */
-const DEFAULT_MOI_JOB_ID: MoiJobId = 'MOI-OPS-01';
+/**
+ * Catatan: judul lowongan yang TIDAK cocok dengan salah satu posisi resmi MOI
+ * TIDAK lagi dipetakan ke kode F&B apa pun (sebelumnya fallback ke
+ * `MOI-OPS-01`/"Operational Staff"). Memetakan posisi non-F&B (mis. "Software
+ * Engineer", "AI Engineer", "Developer") ke kode F&B membuat layanan AI
+ * eksternal memuat rubrik hardcoded F&B ("Customer Service", "Food Handling",
+ * "POS System", "Teamwork", "SMA/SMK") yang tidak relevan dengan lowongan.
+ * Sebagai gantinya, `job_id` dibiarkan dinamis (lihat `buildDynamicJobId`).
+ */
 
 /**
  * Aturan pemetaan judul/posisi lowongan -> kode resmi MOI.
@@ -153,17 +165,59 @@ const JOB_ID_RULES: ReadonlyArray<{ id: MoiJobId; patterns: RegExp[] }> = [
 
 /**
  * Memetakan judul/posisi lowongan dari database ke kode resmi MOI.
- * Mengembalikan `MOI-OPS-01` bila tidak ada yang cocok.
+ *
+ * Mengembalikan `null` bila judul TIDAK cocok dengan salah satu posisi resmi
+ * MOI (mis. "Software Engineer", "AI Engineer", "Developer"). Sengaja TIDAK
+ * fallback ke `MOI-OPS-01`/"Operational Staff" (atau kode F&B lain) agar layanan
+ * AI eksternal tidak memuat rubrik hardcoded F&B untuk posisi non-F&B.
  */
-export const mapJobTitleToMoiJobId = (jobTitle?: string | null): MoiJobId => {
+export const mapJobTitleToMoiJobId = (jobTitle?: string | null): MoiJobId | null => {
     const title = String(jobTitle ?? '').trim();
-    if (!title) return DEFAULT_MOI_JOB_ID;
+    if (!title) return null;
 
     for (const rule of JOB_ID_RULES) {
         if (rule.patterns.some((pattern) => pattern.test(title))) return rule.id;
     }
 
-    return DEFAULT_MOI_JOB_ID;
+    return null;
+};
+
+/** Membuat slug dinamis (huruf kecil, dipisah tanda hubung) dari judul posisi. */
+const slugifyJobTitle = (value?: string | null): string =>
+    String(value ?? '')
+        .toLowerCase()
+        .normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 80);
+
+/**
+ * Menentukan nilai `job_id` yang dikirim ke layanan AI.
+ *
+ * - Bila judul lowongan cocok dengan posisi resmi MOI -> pakai kode resminya
+ *   (mis. `MOI-MKT-01`) sehingga rubrik resmi posisi tersebut yang dipakai.
+ * - Bila TIDAK cocok (posisi non-F&B seperti "Software Engineer"/"AI Engineer")
+ *   -> JANGAN pakai kode F&B mana pun. Pakai slug dinamis dari `job.title`
+ *   (fallback ke `job.id` bila judul kosong / tidak menghasilkan slug). Slug ini
+ *   bukan kode MOI sehingga layanan AI tidak dapat memuat rubrik hardcoded F&B
+ *   dan wajib memakai rubrik dinamis dari `job_description`/`requirements`/
+ *   `required_skills`.
+ * - Bila judul & `job.id` sama-sama kosong -> `undefined` (field `job_id`
+ *   dihilangkan dari payload).
+ */
+export const buildDynamicJobId = (
+    jobTitle?: string | null,
+    jobId?: string | null
+): string | undefined => {
+    const matched = mapJobTitleToMoiJobId(jobTitle);
+    if (matched) return matched;
+
+    const slug = slugifyJobTitle(jobTitle);
+    if (slug) return slug;
+
+    const fallbackId = String(jobId ?? '').trim();
+    return fallbackId ? fallbackId : undefined;
 };
 
 export interface ScreeningCandidateInput {
@@ -590,18 +644,271 @@ export const extractRequiredSkills = (...texts: Array<string | null | undefined>
 };
 
 /**
+ * Penanda skill/rubrik template hardcoded layanan AI untuk posisi F&B /
+ * "Operational Staff". Dipakai untuk mendeteksi bila layanan AI mengembalikan
+ * rubrik F&B generik padahal lowongan BUKAN posisi F&B. Seluruh nilai sudah
+ * dinormalkan (huruf kecil, tanpa tanda baca).
+ */
+const FNB_RUBRIC_MARKERS: readonly string[] = [
+    'customer service',
+    'food handling',
+    'food safety',
+    'haccp',
+    'pos system',
+    'teamwork',
+    'sma smk',
+    'operational staff',
+];
+
+/**
+ * Penanda yang SANGAT khas F&B (jarang relevan untuk posisi non-F&B). Dipakai
+ * sebagai sinyal utama agar hasil posisi non-F&B yang kebetulan menyebut
+ * "teamwork"/"customer service" tidak keliru dianggap template F&B.
+ */
+const FNB_STRONG_MARKERS: readonly string[] = [
+    'food handling',
+    'food safety',
+    'haccp',
+    'pos system',
+    'sma smk',
+];
+
+/** Kata umum yang TIDAK dianggap sebagai kata kunci skill (agar pencocokan tajam). */
+const SKILL_STOPWORDS: ReadonlySet<string> = new Set([
+    'yang', 'dan', 'atau', 'untuk', 'dengan', 'pada', 'dari', 'ini', 'itu', 'serta',
+    'agar', 'akan', 'dapat', 'mampu', 'memiliki', 'memahami', 'menguasai', 'mengerti',
+    'memenuhi', 'minimal', 'maksimal', 'lebih', 'kurang', 'paling', 'sangat', 'baik',
+    'wajib', 'harus', 'diutamakan', 'diperlukan', 'dibutuhkan', 'disyaratkan', 'plus',
+    'pengalaman', 'experience', 'tahun', 'year', 'years', 'kerja', 'work', 'karyawan',
+    'kandidat', 'the', 'and', 'or', 'for', 'with', 'from', 'that', 'this', 'have',
+    'has', 'able', 'ability', 'good', 'knowledge', 'understanding', 'familiar',
+    'preferred', 'required', 'skills', 'skill', 'candidate', 'posisi', 'position',
+    'job', 'role', 'team',
+]);
+
+/** Menormalkan teks untuk pencocokan skill (huruf kecil, tanpa tanda baca). */
+const normalizeForMatch = (value?: string | null): string =>
+    String(value ?? '')
+        .toLowerCase()
+        .normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9\s]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+/** Mengambil kata kunci bermakna (>=4 huruf, bukan stopword) dari sebuah teks. */
+const significantTokens = (value: string): string[] =>
+    normalizeForMatch(value)
+        .split(' ')
+        .filter((token) => token.length >= 4 && !SKILL_STOPWORDS.has(token));
+
+export interface LocalSkillEvaluation {
+    /** Butir `required_skills` yang terlihat dikuasai kandidat. */
+    matched: string[];
+    /** Butir `required_skills` yang belum terlihat pada CV/kandidat. */
+    missing: string[];
+    /** Rasio kecocokan (0-1). */
+    ratio: number;
+    /** Skor akhir 0-100 berbasis kecocokan skill. */
+    score: number;
+}
+
+/**
+ * Mengevaluasi kecocokan `requiredSkills` lowongan terhadap isi teks CV + data
+ * kandidat secara LOKAL (tanpa layanan AI). Dipakai saat layanan AI tidak dapat
+ * dihubungi atau mengembalikan rubrik template F&B yang tidak relevan, sehingga
+ * gap & skor tetap mencerminkan kecocokan skill lowongan di database.
+ *
+ * Heuristik:
+ * - Butir `required_skills` dianggap cocok bila frasa utuhnya muncul pada teks
+ *   kandidat, atau sebagian besar kata kuncinya muncul pada teks kandidat.
+ * - Butir tanpa kata kunci bermakna (mis. hanya "pengalaman minimal 2 tahun")
+ *   dilewati agar tidak salah dihitung sebagai gap.
+ */
+export const evaluateRequiredSkillsLocally = (input: {
+    requiredSkills: string[];
+    candidateSkills?: string[];
+    cvText?: string | null;
+    coverLetter?: string | null;
+}): LocalSkillEvaluation => {
+    const candidateSkills = Array.isArray(input.candidateSkills)
+        ? input.candidateSkills.map((s) => String(s)).filter((s) => s.trim().length > 0)
+        : [];
+    const haystack = normalizeForMatch(
+        [input.cvText, input.coverLetter, candidateSkills.join(' ')].join(' \n ')
+    );
+    const normalizedCandidateSkills = candidateSkills
+        .map((s) => normalizeForMatch(s))
+        .filter((s) => s.length >= 4);
+
+    const matched: string[] = [];
+    const missing: string[] = [];
+
+    for (const skill of input.requiredSkills) {
+        const label = String(skill ?? '').trim();
+        if (!label) continue;
+
+        const normalizedSkill = normalizeForMatch(label);
+        if (!normalizedSkill) continue;
+
+        let isMatch = false;
+
+        // 1) Frase utuh muncul pada teks kandidat (skill eksplisit).
+        if (normalizedSkill.length <= 40 && haystack.includes(normalizedSkill)) {
+            isMatch = true;
+        }
+
+        // 2) Tumpang-tindih dengan skill kandidat yang sudah terstruktur.
+        if (!isMatch) {
+            for (const candidateSkill of normalizedCandidateSkills) {
+                if (candidateSkill === normalizedSkill) {
+                    isMatch = true;
+                    break;
+                }
+                if (
+                    normalizedSkill.includes(candidateSkill) ||
+                    candidateSkill.includes(normalizedSkill)
+                ) {
+                    isMatch = true;
+                    break;
+                }
+            }
+        }
+
+        // 3) Tumpang-tindih kata kunci untuk butir berupa kalimat persyaratan.
+        if (!isMatch) {
+            const tokens = significantTokens(label);
+            if (tokens.length === 0) {
+                // Tidak ada kata kunci bermakna -> tidak dapat dinilai; lewati.
+                continue;
+            }
+            const hits = tokens.filter((token) => haystack.includes(token)).length;
+            isMatch = hits / tokens.length >= 0.6;
+        }
+
+        if (isMatch) matched.push(label);
+        else missing.push(label);
+    }
+
+    const total = matched.length + missing.length;
+    const ratio = total > 0 ? matched.length / total : 0;
+    const score = total > 0 ? clampScore(ratio * 100) : 0;
+
+    return { matched, missing, ratio, score };
+};
+
+/** Ambang keputusan lokal (0-100) untuk fallback evaluasi tanpa layanan AI. */
+const LOCAL_DECISION_THRESHOLD = 60;
+
+/**
+ * Mendeteksi apakah response layanan AI memakai rubrik template F&B /
+ * "Operational Staff" yang tidak relevan dengan lowongan (mis. lowongan
+ * "Software Engineer" tetapi matched/missing skill berbicara "Customer Service",
+ * "Food Handling", "POS System"). Deteksi hanya aktif bila penanda template
+ * muncul pada response AI TANPA disebutkan oleh lowongan itu sendiri
+ * (judul/deskripsi/persyaratan), sehingga hasil posisi F&B asli yang memang
+ * relevan tidak keliru ditimpa.
+ */
+const looksLikeFnbTemplateResponse = (
+    data: ScreeningApiResponse,
+    jobContextText: string
+): boolean => {
+    const responseText = normalizeForMatch(
+        [
+            ...toStringArray(data.matched_skills),
+            ...toStringArray(data.missing_skills),
+            ...toStringArray(data.highlights),
+            ...toStringArray(data.reasons),
+            ...toStringArray(data.decision_reasons),
+            toStringValue(data.summary),
+            toStringValue(data.ringkasan_cv),
+            toStringValue(data.catatan_kecocokan),
+            toStringValue(data.job_position),
+        ].join(' ')
+    );
+    const jobText = normalizeForMatch(jobContextText);
+
+    // Sinyal utama: penanda khas F&B muncul pada response AI tetapi TIDAK
+    // disebutkan oleh lowongan itu sendiri.
+    const strongHits = FNB_STRONG_MARKERS.filter(
+        (marker) => responseText.includes(marker) && !jobText.includes(marker)
+    );
+    if (strongHits.length === 0) return false;
+
+    const responseHits = FNB_RUBRIC_MARKERS.filter((marker) => responseText.includes(marker));
+    if (responseHits.length < 2) return false;
+
+    const jobHits = responseHits.filter((marker) => jobText.includes(marker));
+
+    // Template F&B dianggap "salah" bila lowongan sendiri TIDAK menyebutkan
+    // penanda tersebut (toleransi maksimum 1 penanda yang kebetulan sama).
+    return jobHits.length <= 1;
+};
+
+/**
+ * Membangun `ScreeningOutcome` dari evaluasi skill LOKAL (fallback) dengan
+ * merangkai response sintetis lalu melewatinya ke `normalizeScreeningResponse`
+ * agar bentuk hasilnya identik dengan hasil dari layanan AI.
+ */
+const buildLocalOutcome = (params: {
+    jobTitle: string;
+    jobRequirements: string;
+    evaluation: LocalSkillEvaluation;
+    mode: string;
+    reason: string;
+}): ScreeningOutcome => {
+    const { evaluation } = params;
+    const total = evaluation.matched.length + evaluation.missing.length;
+    const decision = evaluation.score >= LOCAL_DECISION_THRESHOLD ? 'DITERIMA' : 'DITOLAK';
+    const summary =
+        `${params.reason} Skor dihitung lokal dari kecocokan ` +
+        `${evaluation.matched.length}/${total} butir skill/kualifikasi lowongan ` +
+        `"${params.jobTitle}" terhadap isi CV/kandidat.`;
+
+    const synthetic: ScreeningApiResponse = {
+        score: evaluation.score,
+        decision,
+        decision_threshold: LOCAL_DECISION_THRESHOLD,
+        matched_skills: evaluation.matched,
+        missing_skills: evaluation.missing,
+        sub_scores: {
+            skill_match: evaluation.ratio,
+            n_matched: evaluation.matched.length,
+            n_missing: evaluation.missing.length,
+        },
+        summary,
+        job_position: params.jobTitle,
+        mode: params.mode,
+        model_version: 'local-skill-match',
+    };
+
+    return normalizeScreeningResponse(synthetic, {
+        jobTitle: params.jobTitle,
+        jobRequirements: params.jobRequirements,
+    });
+};
+
+/**
  * Memanggil layanan MOI Screening FastAPI.
  *
- * Mengembalikan `ScreeningOutcome` saat sukses, atau `null` bila service
- * tidak dikonfigurasi, timeout, membalas status non-2xx, atau gagal terhubung.
- * Fungsi ini tidak pernah melempar error sehingga pemanggil (mis.
- * `POST /api/applications`) tetap sukses walau screening gagal.
+ * Mengembalikan `ScreeningOutcome` saat sukses, atau `null` bila service tidak
+ * dikonfigurasi. Fungsi ini tidak pernah melempar error sehingga pemanggil
+ * (mis. `POST /api/applications`) tetap sukses walau screening gagal.
  *
  * Data lowongan SELALU diambil segar dari database memakai `jobId` lamaran agar
  * deskripsi & kualifikasi terbaru (hasil edit HRD) yang dipakai AI — bukan nilai
- * lama yang dikirim pemanggil, dan bukan template hardcoded bawaan layanan AI
- * (mis. "Operational Staff" / "Food Handling") ketika lowongan sudah punya
- * deskripsi/kualifikasi sendiri.
+ * lama yang dikirim pemanggil.
+ *
+ * `job_id` dikirim DINAMIS via `buildDynamicJobId`: kode resmi MOI hanya dipakai
+ * bila judul lowongan memang cocok; posisi non-F&B memakai slug dari `job.title`
+ * sehingga layanan AI TIDAK memuat rubrik hardcoded F&B ("Customer Service",
+ * "Food Handling", "POS System", "Teamwork", "SMA/SMK").
+ *
+ * Bila layanan AI membalas HTTP non-2xx, timeout, gagal terhubung, atau tetap
+ * mengembalikan rubrik template F&B yang tidak relevan, hasil digantikan
+ * evaluasi skill LOKAL berbasis `required_skills` lowongan + isi CV kandidat
+ * (`evaluateRequiredSkillsLocally`) agar gap & skor tetap mencerminkan kecocokan
+ * skill lowongan di database (mode `local-skill-match`).
  */
 export const requestScreening = async (
     candidate: ScreeningCandidateInput,
@@ -647,8 +954,43 @@ export const requestScreening = async (
     // selama data lowongan tersedia.
     const requiredSkills = extractRequiredSkills(jobRequirements, jobDescription);
 
+    // Evaluasi skill LOKAL berbasis `required_skills` lowongan vs isi teks CV +
+    // skill kandidat. Dipakai sebagai fallback bila layanan AI tidak dapat
+    // dihubungi / membalas error / mengembalikan rubrik template F&B yang tidak
+    // relevan, sehingga gap & skor tetap mencerminkan kecocokan skill lowongan.
+    const localEvaluation = evaluateRequiredSkillsLocally({
+        requiredSkills,
+        candidateSkills: skills,
+        cvText: candidate.cvText,
+        coverLetter: candidate.coverLetter,
+    });
+
+    // Fallback lokal hanya bermakna bila ada skill wajib lowongan yang bisa
+    // dicocokkan; tanpa itu kembalikan `null` (biarkan pemanggil menandai gagal).
+    const localFallbackOutcome = (reason: string): ScreeningOutcome | null => {
+        if (requiredSkills.length === 0) return null;
+
+        console.warn(
+            `MOI Screening AI tidak menghasilkan penilaian yang dapat dipakai untuk ` +
+                `"${resolvedJobTitle}" (${reason}). Memakai evaluasi skill lokal: ` +
+                `skor ${localEvaluation.score}/100, cocok ${localEvaluation.matched.length}/${requiredSkills.length} skill wajib.`
+        );
+
+        return buildLocalOutcome({
+            jobTitle: resolvedJobTitle,
+            jobRequirements,
+            evaluation: localEvaluation,
+            mode: 'local-skill-match',
+            reason,
+        });
+    };
+
     const payload = {
-        job_id: mapJobTitleToMoiJobId(resolvedJobTitle),
+        // `job_id` DINAMIS: jika judul tidak cocok posisi resmi MOI, JANGAN pakai
+        // kode F&B (mis. MOI-OPS-01/"Operational Staff"). Pakai slug dinamis dari
+        // `job.title` (fallback `job.id`) agar layanan AI tidak memuat rubrik
+        // hardcoded F&B untuk posisi non-F&B.
+        job_id: buildDynamicJobId(resolvedJobTitle, jobId),
         // Field posisi/peran SELALU dibangun dari `job.title` lowongan tersebut
         // (bukan nilai hardcoded seperti "Operational Staff").
         position: resolvedJobTitle,
@@ -722,10 +1064,30 @@ export const requestScreening = async (
                 );
             }
 
-            return null;
+            return localFallbackOutcome('layanan AI membalas HTTP non-2xx');
         }
 
         const data = (await response.json()) as ScreeningApiResponse;
+        const jobContextText = [resolvedJobTitle, jobDescription, jobRequirements].join(' \n ');
+
+        // Bila layanan AI mengembalikan rubrik template F&B ("Customer Service",
+        // "Food Handling", "POS System", "Teamwork", "SMA/SMK") untuk lowongan
+        // non-F&B, ganti dengan evaluasi skill lokal berbasis `required_skills`
+        // lowongan di database agar gap & skor tetap relevan.
+        if (looksLikeFnbTemplateResponse(data, jobContextText)) {
+            const fallback = localFallbackOutcome(
+                'layanan AI memakai rubrik template F&B yang tidak relevan'
+            );
+            if (fallback) return fallback;
+
+            // Bila lowongan tidak punya skill wajib untuk dievaluasi lokal, pakai
+            // hasil AI apa adanya (upaya terakhir, daripada gagal total).
+            console.warn(
+                `Rubrik template F&B terdeteksi untuk "${resolvedJobTitle}", tetapi tidak ada ` +
+                    'skill wajib lowongan untuk evaluasi lokal. Memakai hasil AI apa adanya.'
+            );
+        }
+
         return normalizeScreeningResponse(data, { jobTitle: resolvedJobTitle, jobRequirements });
     } catch (error) {
         const isTimeout = error instanceof Error && error.name === 'AbortError';
@@ -744,7 +1106,9 @@ export const requestScreening = async (
             }
         }
 
-        return null;
+        return localFallbackOutcome(
+            isTimeout ? 'layanan AI timeout' : 'layanan AI tidak dapat dihubungi'
+        );
     } finally {
         clearTimeout(timeoutId);
     }
