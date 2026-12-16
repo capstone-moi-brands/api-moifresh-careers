@@ -22,31 +22,66 @@ const storage = multer.diskStorage({
 // Hanya berkas dokumen yang diizinkan (PDF serta Word DOC/DOCX). Filter ini
 // dipakai bersama oleh `uploadCV` maupun `uploadApplicationFiles` agar CV dan
 // dokumen pendukung lain tidak bisa disamarkan sebagai gambar/arsip/executable.
+const PDF_MIME_TYPE = 'application/pdf';
+
 const ALLOWED_MIME_TYPES = [
-    'application/pdf',
+    PDF_MIME_TYPE,
     'application/msword',
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 ];
 
-const fileFilter: multer.Options['fileFilter'] = (_req, file, cb) => {
-    if (ALLOWED_MIME_TYPES.includes(file.mimetype)) {
-        cb(null, true);
-    } else {
-        cb(new Error('Format file tidak didukung! Hanya file PDF atau dokumen (DOC/DOCX) yang diperbolehkan.'));
-    }
+// Nama field berkas CV/Resumé. Berkas pada field ini WAJIB berupa PDF.
+export const CV_FILE_FIELDS = ['cv', 'resume', 'cvFile', 'curriculumVitae'];
+
+// Nama field berkas surat lamaran. Boleh PDF/DOC/DOCX karena bukan CV.
+export const COVER_LETTER_FILE_FIELDS = ['coverLetter', 'suratLamaran', 'motivationLetter', 'lamaran'];
+
+// Nama field berkas umum (tanpa penanda jenis). Dipakai controller sebagai fallback
+// untuk CV saat front-end tidak memakai satu pun nama field khusus CV di atas.
+export const GENERIC_FILE_FIELDS = ['file', 'document', 'berkas', 'upload'];
+
+// Daftar lengkap nama field berkas lamaran yang dikenal (referensi/kompatibilitas).
+export const APPLICATION_FILE_FIELDS = [
+    ...CV_FILE_FIELDS,
+    ...COVER_LETTER_FILE_FIELDS,
+    ...GENERIC_FILE_FIELDS,
+];
+
+// Menyeragamkan nama field agar pencocokan tidak sensitif huruf besar/kecil & pemisah
+// (mis. `coverLetter`, `cover_letter`, dan `surat-lamaran` dianggap sama).
+const normalizeFieldName = (name: string): string => name.replace(/[\s._-]/g, '').toLowerCase();
+
+const isCvField = (fieldname: string): boolean => {
+    const normalized = normalizeFieldName(fieldname);
+    return CV_FILE_FIELDS.some((field) => normalizeFieldName(field) === normalized);
 };
 
-// Nama field yang lazim dipakai front-end saat mengirim berkas lamaran.
-// Dipakai oleh controller saat mengekstrak CV dari `req.files` bentuk objek.
-export const APPLICATION_FILE_FIELDS = [
-    'cv',
-    'resume',
-    'coverLetter',
-    'suratLamaran',
-    'cvFile',
-    'file',
-    'document',
-];
+// Error dengan `name = 'MulterError'` agar ditangani handler global di `src/index.ts`
+// sebagai 400 Bad Request (bukan 500) ketika format berkas pelamar tidak valid.
+const uploadValidationError = (message: string): Error => {
+    const error = new Error(message);
+    error.name = 'MulterError';
+    return error;
+};
+
+const fileFilter: multer.Options['fileFilter'] = (_req, file, cb) => {
+    if (!ALLOWED_MIME_TYPES.includes(file.mimetype)) {
+        cb(
+            uploadValidationError(
+                'Format file tidak didukung! Hanya file PDF atau dokumen (DOC/DOCX) yang diperbolehkan.'
+            )
+        );
+        return;
+    }
+
+    // CV/Resumé wajib PDF; dokumen Word hanya boleh untuk lampiran (mis. surat lamaran).
+    if (isCvField(file.fieldname) && file.mimetype !== PDF_MIME_TYPE) {
+        cb(uploadValidationError('CV/Resumé harus berupa file PDF.'));
+        return;
+    }
+
+    cb(null, true);
+};
 
 // Dipertahankan untuk kompatibilitas (mis. endpoint lain yang hanya butuh satu CV).
 export const uploadCV = multer({

@@ -1,6 +1,11 @@
 import { Request, Response } from 'express';
 import { db } from '../prisma/db';
 import { evaluateAndSaveAIScreening } from './screening.controller';
+import {
+    CV_FILE_FIELDS,
+    COVER_LETTER_FILE_FIELDS,
+    GENERIC_FILE_FIELDS,
+} from '../middlewares/upload.middleware';
 
 // Mendeteksi pelanggaran unique constraint (lamaran ganda pada lowongan yang sama).
 // Prisma 7 memakai kode `P2002`; Prisma 8 menampilkan `SqlQueryError` driver dengan
@@ -22,40 +27,61 @@ const isDuplicateApplicationError = (error: unknown): boolean => {
 
 const DUPLICATE_APPLICATION_MESSAGE = 'Anda sudah melamar pada lowongan ini.';
 
-// Nama field yang diprioritaskan sebagai CV bila berkas dikirim dalam bentuk
-// objek `req.files` (hasil `upload.fields()`), disusun dari yang paling umum.
-const CV_FIELD_PRIORITY = ['cv', 'resume', 'suratLamaran', 'coverLetter', 'cvFile', 'file', 'document'];
+// Batas panjang teks surat lamaran (jumlah karakter) sesuai ketentuan form pelamaran.
+const COVER_LETTER_MIN_LENGTH = 200;
+const COVER_LETTER_MAX_LENGTH = 600;
 
-// Mengambil berkas CV utama dari `req` secara fleksibel agar tidak bergantung
-// pada satu nama field saja. Mendukung:
+// Menyeragamkan nama field agar pencocokan tidak sensitif huruf besar/kecil & pemisah
+// (mis. `coverLetter`, `cover_letter`, dan `surat-lamaran` dianggap sama).
+const normalizeFieldName = (name: string): string => name.replace(/[\s._-]/g, '').toLowerCase();
+
+// Type guard sederhana untuk memastikan sebuah nilai benar-benar objek berkas Multer.
+const isMulterFile = (value: unknown): value is Express.Multer.File =>
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as { filename?: unknown }).filename === 'string';
+
+// Mengumpulkan SELURUH berkas terunggah dari `req` secara fleksibel agar tidak
+// bergantung pada satu nama field saja. Mendukung:
 // - `req.file` (upload.single),
 // - `req.files` berupa objek { [fieldName]: File[] } (upload.fields), dan
-// - `req.files` berupa array File[] (upload.any) -> ambil berkas pertama.
-const extractCvFile = (req: Request): Express.Multer.File | undefined => {
+// - `req.files` berupa array File[] (upload.any).
+const collectUploadedFiles = (req: Request): Express.Multer.File[] => {
     if (req.file) {
-        return req.file;
+        return [req.file];
     }
 
     const files = req.files;
     if (!files) {
-        return undefined;
+        return [];
     }
 
     if (Array.isArray(files)) {
-        return files[0];
+        return files.filter(isMulterFile);
     }
 
-    for (const fieldName of CV_FIELD_PRIORITY) {
-        const candidate = files[fieldName];
-        if (candidate && candidate.length > 0) {
-            return candidate[0];
-        }
-    }
-
-    // Fallback terakhir: berkas pertama dari field mana pun yang tersedia.
-    const firstField = Object.values(files)[0];
-    return firstField && firstField.length > 0 ? firstField[0] : undefined;
+    return Object.values(files).flat().filter(isMulterFile);
 };
+
+// Mencari berkas berdasarkan daftar nama field yang diizinkan (lihat upload.middleware),
+// sehingga CV/Resumé dan surat lamaran dapat dibedakan meski dikirim bersamaan.
+const findUploadedFile = (
+    req: Request,
+    fieldNames: readonly string[]
+): Express.Multer.File | undefined => {
+    const wanted = fieldNames.map(normalizeFieldName);
+    return collectUploadedFiles(req).find((file) =>
+        wanted.includes(normalizeFieldName(file.fieldname))
+    );
+};
+
+// CV/Resumé wajib berupa PDF. Utamakan MIME type, dengan fallback ekstensi `.pdf`
+// agar tetap toleran bila browser mengirim MIME yang kurang spesifik.
+const isPdfFile = (file: Express.Multer.File): boolean =>
+    file.mimetype === 'application/pdf' || file.originalname.toLowerCase().endsWith('.pdf');
+
+// URL publik berkas hasil unggahan (folder statis disajikan pada `/uploads`).
+const buildUploadedFileUrl = (file: Express.Multer.File): string => `/uploads/cvs/${file.filename}`;
 
 // Menormalkan nilai skalar dari `req.body` (data multipart selalu berupa string)
 // menjadi `string | undefined` agar aman disimpan ke kolom teks Application.
@@ -119,16 +145,57 @@ export const applyJob = async (req: Request, res: Response): Promise<void> => {
             return;
         }
 
-        let cvUrl: unknown = body['cvUrl'];
-        const cvFile = extractCvFile(req);
+        // --- Validasi CV/Resumé (WAJIB: berkas PDF yang diunggah atau field cvUrl) ---
+        let cvUrl: unknown = toOptionalString(body['cvUrl']);
+        const cvFile =
+            findUploadedFile(req, CV_FILE_FIELDS) ?? findUploadedFile(req, GENERIC_FILE_FIELDS);
         if (cvFile) {
-            cvUrl = `/uploads/cvs/${cvFile.filename}`;
+            if (!isPdfFile(cvFile)) {
+                res.status(400).json({ message: 'CV/Resumé harus berupa file PDF!' });
+                return;
+            }
+            cvUrl = buildUploadedFileUrl(cvFile);
         }
 
         if (!cvUrl) {
-            res.status(400).json({ message: 'CV wajib diunggah (file PDF) atau menyertakan cvUrl!' });
+            res.status(400).json({
+                message:
+                    'CV/Resumé wajib disertakan berupa file PDF yang diunggah atau melalui field cvUrl!',
+            });
             return;
         }
+
+        // --- Validasi Surat Lamaran (WAJIB: teks 200–600 karakter ATAU berkas unggahan) ---
+        const coverLetterText =
+            toOptionalString(body['coverLetter']) ?? toOptionalString(body['suratLamaran']);
+        const coverLetterFile = findUploadedFile(req, COVER_LETTER_FILE_FIELDS);
+
+        const hasValidCoverLetterText =
+            coverLetterText !== undefined &&
+            coverLetterText.length >= COVER_LETTER_MIN_LENGTH &&
+            coverLetterText.length <= COVER_LETTER_MAX_LENGTH;
+
+        if (!coverLetterFile && coverLetterText === undefined) {
+            res.status(400).json({
+                message: `Surat lamaran wajib disertakan: isi teks surat lamaran (${COVER_LETTER_MIN_LENGTH}–${COVER_LETTER_MAX_LENGTH} karakter) atau unggah berkas surat lamaran!`,
+            });
+            return;
+        }
+
+        if (!coverLetterFile && !hasValidCoverLetterText) {
+            res.status(400).json({
+                message: `Teks surat lamaran harus ${COVER_LETTER_MIN_LENGTH}–${COVER_LETTER_MAX_LENGTH} karakter (saat ini ${coverLetterText?.length ?? 0} karakter)!`,
+            });
+            return;
+        }
+
+        // Nilai untuk kolom `coverLetter`: utamakan teks yang valid; bila pelamar hanya
+        // mengunggah berkas, simpan lokasi berkasnya agar HRD tetap dapat mengaksesnya.
+        const coverLetter = hasValidCoverLetterText
+            ? coverLetterText
+            : coverLetterFile
+                ? buildUploadedFileUrl(coverLetterFile)
+                : undefined;
 
         const job = await db.orm.public.Job.where({ id: String(jobId) }).first();
         if (!job) {
@@ -151,9 +218,10 @@ export const applyJob = async (req: Request, res: Response): Promise<void> => {
         }
 
         // Field tambahan dari form pelamaran dipetakan ke kolom Application.
+        // `coverLetter` sudah dinormalisasi & divalidasi di atas (teks 200–600 karakter
+        // atau berkas surat lamaran yang diunggah).
         const expectedSalary = toOptionalString(body['expectedSalary']);
         const qualification = toOptionalString(body['qualification']);
-        const coverLetter = toOptionalString(body['coverLetter']);
         const questionnaireAnswers = toQuestionnaireAnswers(
             body['questionnaireAnswers'] ?? body['questionnaire'] ?? body['answers']
         );

@@ -656,7 +656,7 @@ export const swaggerSpec = {
         tags: ['Applications'],
         summary: 'Mengajukan Lamaran Kerja & Auto AI Screening (Khusus Pelamar)',
         description:
-          'Pelamar mengunggah CV (PDF) atau menyertakan URL CV untuk melamar ke suatu posisi. Sistem akan otomatis menjalankan AI Screening.',
+          'Pelamar WAJIB menyertakan CV/Resumé berformat PDF (unggah berkas atau field cvUrl) dan surat lamaran berupa teks 200–600 karakter atau berkas unggahan surat lamaran. Bila salah satunya kosong, server mengembalikan 400 Bad Request. Sistem akan otomatis menjalankan AI Screening.',
         security: [{ bearerAuth: [] }],
         requestBody: {
           required: true,
@@ -691,7 +691,14 @@ export const swaggerSpec = {
                   },
                   coverLetter: {
                     type: 'string',
-                    description: 'Surat lamaran / cover letter pelamar',
+                    description:
+                      'Teks surat lamaran / cover letter pelamar (wajib 200–600 karakter bila tidak mengunggah berkas surat lamaran)',
+                  },
+                  suratLamaran: {
+                    type: 'string',
+                    format: 'binary',
+                    description:
+                      'Berkas surat lamaran sebagai alternatif bila tidak menulis teks surat lamaran (PDF/DOC/DOCX, maks. 5MB)',
                   },
                   questionnaire: {
                     type: 'string',
@@ -727,7 +734,10 @@ export const swaggerSpec = {
               },
             },
           },
-          '400': { description: 'CV tidak disertakan, lowongan tutup, atau sudah pernah melamar' },
+          '400': {
+            description:
+              'CV/Resumé (PDF) atau surat lamaran (teks 200–600 karakter / berkas) tidak disertakan, format berkas tidak valid, datanya tidak lengkap, atau lowongan sudah tutup',
+          },
           '401': { description: 'Tidak terotentikasi' },
           '403': { description: 'Akses ditolak (Bukan role APPLICANT)' },
           '404': { description: 'Lowongan pekerjaan tidak ditemukan' },
