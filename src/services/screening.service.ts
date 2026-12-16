@@ -167,28 +167,73 @@ export const mapJobTitleToMoiJobId = (jobTitle?: string | null): MoiJobId => {
 export interface ScreeningCandidateInput {
     candidateId?: string | null;
     fullName: string;
+    email?: string | null;
     education?: string | null;
     desiredPosition?: string | null;
+    /** Deskripsi pekerjaan lowongan (konteks penilaian). */
+    jobDescription?: string | null;
+    /** Kualifikasi/persyaratan lowongan (konteks penilaian). */
+    jobRequirements?: string | null;
+    /** Teks hasil ekstraksi CV PDF pelamar (konteks penilaian). */
+    cvText?: string | null;
+    /** Isi surat lamaran/cover letter pelamar (konteks penilaian). */
+    coverLetter?: string | null;
+    /** Daftar skill yang terdeteksi dari CV/form pelamaran. */
+    skills?: string[];
+    /** Daftar sertifikasi yang terdeteksi. */
+    certifications?: string[];
+    /** Perkiraan jumlah tahun pengalaman kerja. */
+    experienceYears?: number | null;
+    category?: string | null;
+    previousIndustry?: string | null;
 }
 
 /** Bentuk response JSON dari FastAPI `/screen` (semua field opsional agar tahan variasi). */
 export interface ScreeningApiResponse {
+    candidate_id?: unknown;
+    job_id?: unknown;
+    job_position?: unknown;
     score?: unknown;
     decision?: unknown;
     decision_threshold?: unknown;
     decision_reasons?: unknown;
     summary?: unknown;
-    matched_skills?: unknown;
-    missing_skills?: unknown;
-    reasons?: unknown;
     highlights?: unknown;
     ringkasan_cv?: unknown;
     catatan_kecocokan?: unknown;
+    sub_scores?: unknown;
+    matched_skills?: unknown;
+    missing_skills?: unknown;
+    reasons?: unknown;
+    model_version?: unknown;
+    mode?: unknown;
 }
 
 export interface ScreeningOutcome {
     aiScore: number;
     aiInsight: string;
+    /** Keputusan screening otomatis dari layanan AI (mis. DITERIMA/DITOLAK). */
+    decision: string | null;
+    /** Ambang batas skor untuk keputusan (0-100). */
+    decisionThreshold: number | null;
+    /** Alasan/justifikasi terarah di balik skor & keputusan. */
+    scoreJustification: string;
+    /** Ringkasan singkat untuk scan cepat HR. */
+    summary: string;
+    /** Kelebihan/poin kuat kandidat yang relevan dengan posisi. */
+    strengths: string[];
+    /** Kekurangan/catatan risiko (gap) dibanding kualifikasi lowongan. */
+    gaps: string[];
+    /** Rekomendasi keputusan untuk HRD. */
+    recommendation: string;
+    /** Pertanyaan wawancara yang disarankan untuk HRD. */
+    interviewQuestions: string[];
+    matchedSkills: string[];
+    missingSkills: string[];
+    subScores: Record<string, number>;
+    jobPosition: string | null;
+    modelVersion: string | null;
+    mode: string | null;
     raw: ScreeningApiResponse;
 }
 
@@ -252,11 +297,142 @@ const toStringArray = (value: unknown): string[] => {
 
 const unique = (values: string[]): string[] => Array.from(new Set(values));
 
+/** Mengubah objek nilai apa pun menjadi `Record<string, number>` (abaikan non-angka). */
+const toNumberRecord = (value: unknown): Record<string, number> => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+    const out: Record<string, number> = {};
+    for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+        const num = toNumber(raw);
+        if (num !== null) out[key] = num;
+    }
+    return out;
+};
+
+/** Label ramah-baca untuk sub-skor dari layanan screening. */
+const SUB_SCORE_LABELS: Record<string, string> = {
+    skill_match: 'kecocokan skill',
+    exp_score: 'pengalaman',
+    edu_score: 'pendidikan',
+    jd_similarity: 'kemiripan deskripsi pekerjaan',
+    position_match: 'kesesuaian posisi',
+    cert_bonus: 'sertifikasi',
+    english_score: 'kemampuan bahasa Inggris',
+    industry_match: 'kesesuaian industri',
+};
+
+const formatSubScores = (subScores: Record<string, number>): string => {
+    const parts: string[] = [];
+    for (const [key, value] of Object.entries(subScores)) {
+        if (key === 'n_matched' || key === 'n_missing') continue;
+        const label = SUB_SCORE_LABELS[key] ?? key;
+        const shown = value >= 0 && value <= 1 ? `${Math.round(value * 100)}%` : String(value);
+        parts.push(`${label} ${shown}`);
+    }
+    return parts.join(', ');
+};
+
 /**
- * Menormalkan response FastAPI menjadi `{ aiScore, aiInsight }` yang siap
- * disimpan ke kolom `ScreeningResult` (aiScore + aiInsight).
+ * Pola kalimat penilaian yang benar-benar menandakan kekurangan/gap.
+ * Sengaja hanya memakai penanda kuat ("belum", "di bawah", "kurang", "rendah")
+ * agar kalimat positif seperti "... memenuhi syarat minimum" atau
+ * "posisi tanpa syarat minimum" tidak keliru masuk ke daftar gap.
  */
-export const normalizeScreeningResponse = (data: ScreeningApiResponse): ScreeningOutcome => {
+const NEGATIVE_REASON = /(belum|di bawah|kurang|rendah)/i;
+
+const deriveStrengths = (highlights: string[], matchedSkills: string[]): string[] => {
+    const items = [...highlights];
+    for (const skill of matchedSkills) {
+        items.push(`Menguasai skill inti posisi: ${skill}`);
+    }
+    return unique(items).slice(0, 10);
+};
+
+const deriveGaps = (missingSkills: string[], reasons: string[], decisionReasons: string[]): string[] => {
+    const items: string[] = missingSkills.map((skill) => `Belum terlihat penguasaan skill wajib: ${skill}`);
+    for (const reason of [...reasons, ...decisionReasons]) {
+        if (NEGATIVE_REASON.test(reason)) items.push(reason);
+    }
+    return unique(items).slice(0, 10);
+};
+
+const deriveRecommendation = (
+    decision: string,
+    threshold: number | null,
+    score: number,
+    gaps: string[],
+    strengths: string[]
+): string => {
+    const upper = decision.toUpperCase();
+    const thresholdText = threshold !== null ? ` (ambang lolos ${threshold})` : '';
+    const accepted = /TERIMA|LOLOS|ACCEPT|LANJUT|HIRE/.test(upper);
+    const rejected = /TOLAK|REJECT|GAGAL/.test(upper);
+
+    let base: string;
+    if (accepted) {
+        base = `DISARANKAN untuk dilanjutkan ke tahap berikutnya (wawancara). Skor ${score}/100 berada pada/atas ambang lolos${thresholdText}.`;
+    } else if (rejected) {
+        base = `DISARANKAN untuk tidak dilanjutkan ke tahap berikutnya. Skor ${score}/100 berada di bawah ambang lolos${thresholdText}.`;
+    } else {
+        base = `Perlu tinjauan HRD lebih lanjut. Skor ${score}/100${thresholdText}.`;
+    }
+
+    const notes: string[] = [];
+    if (strengths.length > 0) notes.push(`Pertimbangkan poin kuat: ${strengths.slice(0, 3).join('; ')}.`);
+    if (gaps.length > 0) notes.push(`Perhatikan gap: ${gaps.slice(0, 3).join('; ')}.`);
+    return [base, ...notes].join(' ');
+};
+
+/** Memecah teks persyaratan lowongan menjadi butir-butir singkat. */
+const splitRequirementItems = (requirements: string): string[] =>
+    requirements
+        .split(/[\n\r;•·]|(?:^|\s)[-*]\s+/g)
+        .map((item) => item.replace(/\s+/g, ' ').trim())
+        .filter((item) => item.length >= 8 && item.length <= 160)
+        .slice(0, 3);
+
+const deriveInterviewQuestions = (input: {
+    jobTitle: string;
+    missingSkills: string[];
+    matchedSkills: string[];
+    jobRequirements: string;
+}): string[] => {
+    const questions: string[] = [];
+    const position = input.jobTitle.trim() || 'posisi ini';
+
+    for (const skill of input.missingSkills.slice(0, 3)) {
+        questions.push(
+            `Anda belum menunjukkan penguasaan "${skill}". Bagaimana Anda memenuhi atau menutup gap ini? Berikan contoh nyata.`
+        );
+    }
+    for (const skill of input.matchedSkills.slice(0, 2)) {
+        questions.push(`Ceritakan contoh konkret saat Anda menggunakan "${skill}" dan hasil terukurnya.`);
+    }
+    for (const requirement of splitRequirementItems(input.jobRequirements)) {
+        questions.push(`Terkait persyaratan lowongan "${requirement}", bagaimana Anda memenuhinya?`);
+    }
+    questions.push(`Apa motivasi utama Anda melamar posisi ${position}, dan mengapa Anda cocok untuk peran ini?`);
+    questions.push('Bagaimana Anda memprioritaskan pekerjaan saat beberapa tenggat datang bersamaan?');
+
+    return unique(questions).slice(0, 8);
+};
+
+export interface ScreeningNormalizeContext {
+    /** Judul posisi (untuk menyusun pertanyaan wawancara yang spesifik). */
+    jobTitle?: string | null;
+    /** Persyaratan lowongan (untuk menyusun pertanyaan wawancara yang spesifik). */
+    jobRequirements?: string | null;
+}
+
+/**
+ * Menormalkan response FastAPI menjadi `ScreeningOutcome` yang lengkap & siap
+ * disimpan ke `ScreeningResult`. Selain skor & narasi, fungsi ini menurunkan
+ * field terstruktur: justifikasi skor, kelebihan, gap, rekomendasi keputusan,
+ * dan pertanyaan wawancara yang disarankan untuk HRD.
+ */
+export const normalizeScreeningResponse = (
+    data: ScreeningApiResponse,
+    context: ScreeningNormalizeContext = {}
+): ScreeningOutcome => {
     const rawScore = toNumber(data.score);
     let aiScore = 0;
     if (rawScore !== null) {
@@ -269,32 +445,81 @@ export const normalizeScreeningResponse = (data: ScreeningApiResponse): Screenin
     const ringkasanCv = toStringValue(data.ringkasan_cv);
     const catatanKecocokan = toStringValue(data.catatan_kecocokan);
     const decision = toStringValue(data.decision);
-    const threshold = toNumber(data.decision_threshold);
+    const thresholdRaw = toNumber(data.decision_threshold);
+    const decisionThreshold = thresholdRaw !== null ? Math.round(thresholdRaw) : null;
     const decisionReasons = toStringArray(data.decision_reasons);
     const reasons = toStringArray(data.reasons);
     const highlights = toStringArray(data.highlights);
     const matchedSkills = toStringArray(data.matched_skills);
     const missingSkills = toStringArray(data.missing_skills);
+    const subScores = toNumberRecord(data.sub_scores);
+    const jobPosition = toStringValue(data.job_position) || context.jobTitle?.trim() || null;
+    const modelVersion = toStringValue(data.model_version) || null;
+    const mode = toStringValue(data.mode) || null;
 
-    const parts: string[] = [];
-    if (summary) parts.push(summary);
-    if (ringkasanCv && ringkasanCv !== summary) parts.push(`Ringkasan CV: ${ringkasanCv}`);
-    if (decision) {
-        parts.push(
-            threshold !== null ? `Keputusan: ${decision} (ambang ${threshold})` : `Keputusan: ${decision}`
-        );
-    }
+    const strengths = deriveStrengths(highlights, matchedSkills);
+    const gaps = deriveGaps(missingSkills, reasons, decisionReasons);
+    const recommendation = deriveRecommendation(decision, decisionThreshold, aiScore, gaps, strengths);
+    const interviewQuestions = deriveInterviewQuestions({
+        jobTitle: jobPosition ?? '',
+        missingSkills,
+        matchedSkills,
+        jobRequirements: context.jobRequirements ?? '',
+    });
+
     const combinedReasons = unique([...decisionReasons, ...reasons]);
-    if (combinedReasons.length > 0) parts.push(`Alasan: ${combinedReasons.join('; ')}`);
-    if (highlights.length > 0) parts.push(`Poin utama: ${highlights.join('; ')}`);
-    if (matchedSkills.length > 0) parts.push(`Skill cocok: ${matchedSkills.join(', ')}`);
-    if (missingSkills.length > 0) parts.push(`Skill belum terpenuhi: ${missingSkills.join(', ')}`);
-    if (catatanKecocokan) parts.push(catatanKecocokan);
 
-    const aiInsight =
-        parts.join('\n').trim() || 'Hasil screening tidak menyertakan ringkasan naratif.';
+    // Justifikasi skor: keputusan + ambang + alasan + rincian sub-skor.
+    const justificationParts: string[] = [];
+    if (decision) {
+        justificationParts.push(
+            decisionThreshold !== null
+                ? `Keputusan ${decision} dengan skor ${aiScore}/100 dibanding ambang lolos ${decisionThreshold}.`
+                : `Keputusan ${decision} dengan skor ${aiScore}/100.`
+        );
+    } else {
+        justificationParts.push(`Skor kecocokan ${aiScore}/100.`);
+    }
+    if (combinedReasons.length > 0) justificationParts.push(combinedReasons.join(' '));
+    const subScoreText = formatSubScores(subScores);
+    if (subScoreText) justificationParts.push(`Rincian sub-skor: ${subScoreText}.`);
+    const scoreJustification = justificationParts.join(' ').trim();
 
-    return { aiScore, aiInsight, raw: data };
+    // Narasi lengkap multi-bagian untuk kolom aiInsight.
+    const narrative: string[] = [];
+    if (summary) narrative.push(`Ringkasan: ${summary}`);
+    if (ringkasanCv && ringkasanCv !== summary) narrative.push(`Ringkasan CV: ${ringkasanCv}`);
+    narrative.push(`Skor Kecocokan: ${aiScore}/100${decision ? ` (keputusan: ${decision})` : ''}`);
+    if (scoreJustification) narrative.push(`Justifikasi Skor: ${scoreJustification}`);
+    if (strengths.length > 0) narrative.push(`Kelebihan / Poin Kuat:\n- ${strengths.join('\n- ')}`);
+    if (gaps.length > 0) narrative.push(`Kekurangan / Catatan Risiko (Gap):\n- ${gaps.join('\n- ')}`);
+    if (recommendation) narrative.push(`Rekomendasi Keputusan: ${recommendation}`);
+    if (interviewQuestions.length > 0) {
+        narrative.push(`Pertanyaan Wawancara Disarankan:\n- ${interviewQuestions.join('\n- ')}`);
+    }
+    if (catatanKecocokan) narrative.push(`Catatan Kecocokan: ${catatanKecocokan}`);
+
+    const aiInsight = narrative.join('\n\n').trim() || 'Hasil screening tidak menyertakan ringkasan naratif.';
+
+    return {
+        aiScore,
+        aiInsight,
+        decision: decision || null,
+        decisionThreshold,
+        scoreJustification,
+        summary,
+        strengths,
+        gaps,
+        recommendation,
+        interviewQuestions,
+        matchedSkills,
+        missingSkills,
+        subScores,
+        jobPosition,
+        modelVersion,
+        mode,
+        raw: data,
+    };
 };
 
 /**
@@ -322,17 +547,44 @@ export const requestScreening = async (
     const desiredPosition =
         String(candidate.desiredPosition ?? jobTitle ?? '').trim() || 'Posisi Pekerjaan';
 
+    const resolvedJobTitle = String(jobTitle ?? desiredPosition).trim() || desiredPosition;
+    const jobDescription = String(candidate.jobDescription ?? '').trim();
+    const jobRequirements = String(candidate.jobRequirements ?? '').trim();
+    const skills = Array.isArray(candidate.skills)
+        ? candidate.skills.map((s) => String(s).trim()).filter((s) => s.length > 0).slice(0, 50)
+        : [];
+    const certifications = Array.isArray(candidate.certifications)
+        ? candidate.certifications.map((s) => String(s).trim()).filter((s) => s.length > 0).slice(0, 20)
+        : [];
+
+    // Kirim SELURUH konteks pelamar & lowongan: judul posisi, deskripsi pekerjaan,
+    // kualifikasi/persyaratan, teks hasil ekstraksi CV PDF, dan surat lamaran.
+    // Field konteks tambahan diletakkan di dalam `candidate` karena skema layanan
+    // mengizinkan `additionalProperties` sehingga aman untuk penilaian mendalam.
     const payload = {
-        job_id: mapJobTitleToMoiJobId(jobTitle ?? desiredPosition),
+        job_id: mapJobTitleToMoiJobId(resolvedJobTitle),
+        job_title: resolvedJobTitle,
+        job_description: jobDescription || null,
+        job_requirements: jobRequirements || null,
         candidate: {
             candidate_id: candidate.candidateId ?? null,
             full_name: candidate.fullName,
+            email: candidate.email ?? null,
             education: candidate.education ?? null,
-            experience_years: 0,
-            skills: [] as string[],
-            n_skills: 0,
-            n_certs: 0,
             desired_position: desiredPosition,
+            experience_years: typeof candidate.experienceYears === 'number' ? candidate.experienceYears : 0,
+            skills,
+            n_skills: skills.length,
+            certifications,
+            n_certs: certifications.length,
+            category: candidate.category ?? null,
+            previous_industry: candidate.previousIndustry ?? null,
+            // Konteks tambahan untuk penilaian mendalam.
+            job_title: resolvedJobTitle,
+            job_description: jobDescription || null,
+            job_requirements: jobRequirements || null,
+            cv_text: candidate.cvText ? String(candidate.cvText).slice(0, 15_000) : null,
+            cover_letter: candidate.coverLetter ? String(candidate.coverLetter).slice(0, 5_000) : null,
         },
     };
 
@@ -376,7 +628,7 @@ export const requestScreening = async (
         }
 
         const data = (await response.json()) as ScreeningApiResponse;
-        return normalizeScreeningResponse(data);
+        return normalizeScreeningResponse(data, { jobTitle: resolvedJobTitle, jobRequirements });
     } catch (error) {
         const isTimeout = error instanceof Error && error.name === 'AbortError';
 

@@ -1,7 +1,45 @@
 import { Request, Response } from 'express';
 import { db } from '../prisma/db';
 import { requestScreening, type ScreeningOutcome } from '../services/screening.service';
+import { buildCandidateProfile, extractCvText } from '../services/cv-analysis.service';
 
+/** Serialisasi aman ke string JSON (dipakai untuk kolom daftar/objek). */
+const toJson = (value: unknown): string => {
+    try {
+        return JSON.stringify(value ?? null);
+    } catch {
+        return 'null';
+    }
+};
+
+/**
+ * Menyimpan status proses screening pada record lamaran.
+ * Nilai: PENDING | PROCESSING | COMPLETED | FAILED | SKIPPED.
+ */
+const setScreeningState = async (
+    applicationId: string,
+    screeningStatus: string,
+    screeningError: string | null = null
+): Promise<void> => {
+    await db.orm.public.Application
+        .where({ id: String(applicationId) })
+        .update({ screeningStatus, screeningError });
+};
+
+/**
+ * Menjalankan AI screening untuk sebuah lamaran lalu menyimpan SELURUH hasilnya.
+ *
+ * Alur:
+ * 1. Tandai lamaran sebagai PROCESSING.
+ * 2. Ekstraksi teks CV PDF + susun profil kandidat terstruktur (skill/pendidikan/pengalaman).
+ * 3. Panggil layanan AI dengan konteks lengkap (judul posisi, deskripsi, persyaratan,
+ *    teks CV, dan surat lamaran).
+ * 4. Simpan detail terstruktur (skor, justifikasi, kelebihan, gap, rekomendasi,
+ *    pertanyaan wawancara, sub-skor, dsb.) lalu tandai COMPLETED.
+ *
+ * Kegagalan layanan AI TIDAK menggagalkan pelamaran: lamaran hanya ditandai FAILED
+ * dan fungsi mengembalikan `null`.
+ */
 export const evaluateAndSaveAIScreening = async (applicationId: string) => {
     const application = await db.orm.public.Application
         .where({ id: String(applicationId) })
@@ -11,21 +49,46 @@ export const evaluateAndSaveAIScreening = async (applicationId: string) => {
 
     if (!application) return null;
 
+    await setScreeningState(applicationId, 'PROCESSING');
+
     const candidateName = application.user?.name || 'Pelamar';
     const jobTitle = application.job?.title || '';
-    const desiredPosition = application.job?.title || 'Posisi Pekerjaan';
+    const jobDescription = application.job?.description || '';
+    const jobRequirements = application.job?.requirements || '';
 
-    // Panggil layanan MOI Screening FastAPI. `requestScreening` sudah menangani
-    // timeout/error di dalamnya, namun tetap dibungkus try/catch sebagai lapisan
-    // pertahanan agar kegagalan screening tidak pernah menggagalkan pengajuan.
+    // Ekstraksi teks CV (PDF) — best-effort; bila gagal/scan, hasilnya kosong.
+    let cvText = '';
+    try {
+        cvText = await extractCvText(application.cvUrl);
+    } catch {
+        cvText = '';
+    }
+
+    // Turunkan profil kandidat terstruktur agar penilaian AI lebih akurat.
+    const profile = buildCandidateProfile({
+        cvText,
+        qualification: application.qualification,
+        coverLetter: application.coverLetter,
+        jobRequirements,
+        jobDescription,
+    });
+
     let outcome: ScreeningOutcome | null = null;
     try {
         outcome = await requestScreening(
             {
                 candidateId: application.userId ?? null,
                 fullName: candidateName,
-                education: null,
-                desiredPosition,
+                email: application.user?.email ?? null,
+                education: profile.education,
+                desiredPosition: jobTitle || 'Posisi Pekerjaan',
+                jobDescription,
+                jobRequirements,
+                cvText,
+                coverLetter: application.coverLetter,
+                skills: profile.skills,
+                certifications: profile.certifications,
+                experienceYears: profile.experienceYears,
             },
             jobTitle
         );
@@ -39,33 +102,52 @@ export const evaluateAndSaveAIScreening = async (applicationId: string) => {
     }
 
     if (!outcome) {
-        // Service gagal/timeout: jangan menyimpan skor palsu. Status dibiarkan
-        // tetap PENDING sehingga POST /api/applications tetap sukses (201).
+        // Service gagal/timeout: jangan menyimpan skor palsu. Tandai FAILED agar
+        // HRD tahu screening perlu dijalankan ulang (POST /api/screenings/:id).
+        await setScreeningState(
+            applicationId,
+            'FAILED',
+            'Layanan AI screening tidak merespons atau gagal. Silakan jalankan ulang screening dari dashboard.'
+        );
         return null;
     }
 
-    const { aiScore, aiInsight } = outcome;
+    const screeningData = {
+        aiScore: outcome.aiScore,
+        aiInsight: outcome.aiInsight,
+        decision: outcome.decision,
+        decisionThreshold: outcome.decisionThreshold,
+        scoreJustification: outcome.scoreJustification,
+        summary: outcome.summary,
+        strengths: toJson(outcome.strengths),
+        gaps: toJson(outcome.gaps),
+        recommendation: outcome.recommendation,
+        interviewQuestions: toJson(outcome.interviewQuestions),
+        matchedSkills: toJson(outcome.matchedSkills),
+        missingSkills: toJson(outcome.missingSkills),
+        subScores: toJson(outcome.subScores),
+        jobPosition: outcome.jobPosition,
+        modelVersion: outcome.modelVersion,
+        mode: outcome.mode,
+        rawResponse: toJson(outcome.raw),
+    };
 
     const existingScreening = await db.orm.public.ScreeningResult
         .where({ applicationId: String(applicationId) })
         .first();
 
-    let screeningResult;
-    if (existingScreening) {
-        screeningResult = await db.orm.public.ScreeningResult
-            .where({ applicationId: String(applicationId) })
-            .update({ aiScore, aiInsight });
-    } else {
-        screeningResult = await db.orm.public.ScreeningResult.create({
-            applicationId: String(applicationId),
-            aiScore,
-            aiInsight,
-        });
-    }
+    const screeningResult = existingScreening
+        ? await db.orm.public.ScreeningResult
+              .where({ applicationId: String(applicationId) })
+              .update(screeningData)
+        : await db.orm.public.ScreeningResult.create({
+              applicationId: String(applicationId),
+              ...screeningData,
+          });
 
     await db.orm.public.Application
         .where({ id: String(applicationId) })
-        .update({ status: 'SCREENED' });
+        .update({ status: 'SCREENED', screeningStatus: 'COMPLETED', screeningError: null });
 
     return screeningResult;
 };

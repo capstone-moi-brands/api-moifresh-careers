@@ -23,7 +23,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'22d05ec53b64af3a39d677153cc00d45cd7ab7020f467bb39727e15742105224'>;
+  StorageHashBase<'d2f934ae1a3fdf1c3c9c0afc6679c4bdc94599eeb6a0079cbdbb6631a3e7f246'>;
 export type ExecutionHash =
   ExecutionHashBase<'59bbca5e4e7e595b5a8dc6218df83b19c3aab0e02f132ff84380abb92173beb1'>;
 export type ProfileHash =
@@ -350,6 +350,8 @@ export namespace Models {
     jobId: FieldOutputTypes['public']['Application']['jobId'];
     qualification: FieldOutputTypes['public']['Application']['qualification'];
     questionnaireAnswers: FieldOutputTypes['public']['Application']['questionnaireAnswers'];
+    screeningError: FieldOutputTypes['public']['Application']['screeningError'];
+    screeningStatus: FieldOutputTypes['public']['Application']['screeningStatus'];
     status: FieldOutputTypes['public']['Application']['status'];
     userId: FieldOutputTypes['public']['Application']['userId'];
     job: public_Job;
@@ -373,7 +375,22 @@ export namespace Models {
     aiScore: FieldOutputTypes['public']['ScreeningResult']['aiScore'];
     applicationId: FieldOutputTypes['public']['ScreeningResult']['applicationId'];
     createdAt: FieldOutputTypes['public']['ScreeningResult']['createdAt'];
+    decision: FieldOutputTypes['public']['ScreeningResult']['decision'];
+    decisionThreshold: FieldOutputTypes['public']['ScreeningResult']['decisionThreshold'];
+    gaps: FieldOutputTypes['public']['ScreeningResult']['gaps'];
     id: FieldOutputTypes['public']['ScreeningResult']['id'];
+    interviewQuestions: FieldOutputTypes['public']['ScreeningResult']['interviewQuestions'];
+    jobPosition: FieldOutputTypes['public']['ScreeningResult']['jobPosition'];
+    matchedSkills: FieldOutputTypes['public']['ScreeningResult']['matchedSkills'];
+    missingSkills: FieldOutputTypes['public']['ScreeningResult']['missingSkills'];
+    mode: FieldOutputTypes['public']['ScreeningResult']['mode'];
+    modelVersion: FieldOutputTypes['public']['ScreeningResult']['modelVersion'];
+    rawResponse: FieldOutputTypes['public']['ScreeningResult']['rawResponse'];
+    recommendation: FieldOutputTypes['public']['ScreeningResult']['recommendation'];
+    scoreJustification: FieldOutputTypes['public']['ScreeningResult']['scoreJustification'];
+    strengths: FieldOutputTypes['public']['ScreeningResult']['strengths'];
+    subScores: FieldOutputTypes['public']['ScreeningResult']['subScores'];
+    summary: FieldOutputTypes['public']['ScreeningResult']['summary'];
     application: public_Application;
     readonly [RelationKeys]?: 'application';
   };
@@ -466,6 +483,22 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly screeningError: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly screeningStatus: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'PENDING'>;
+                  };
                   readonly many: false;
                 };
                 readonly status: {
@@ -612,10 +645,100 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
+                readonly decision: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly decisionThreshold: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly gaps: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly id: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly interviewQuestions: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly jobPosition: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly matchedSkills: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly missingSkills: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly mode: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly modelVersion: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly rawResponse: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly recommendation: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly scoreJustification: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly strengths: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly subScores: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly summary: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
                   readonly many: false;
                 };
               };
@@ -765,6 +888,14 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly screeningError: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly screeningStatus: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly status: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -818,6 +949,8 @@ type ContractBase = Omit<
                 readonly jobId: { readonly column: 'jobId' };
                 readonly qualification: { readonly column: 'qualification' };
                 readonly questionnaireAnswers: { readonly column: 'questionnaireAnswers' };
+                readonly screeningError: { readonly column: 'screeningError' };
+                readonly screeningStatus: { readonly column: 'screeningStatus' };
                 readonly status: { readonly column: 'status' };
                 readonly userId: { readonly column: 'userId' };
               };
@@ -907,8 +1040,68 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                 };
               };
+              readonly decision: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly decisionThreshold: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly gaps: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly id: {
                 readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly interviewQuestions: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly jobPosition: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly matchedSkills: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly missingSkills: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly mode: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly modelVersion: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly rawResponse: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly recommendation: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly scoreJustification: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly strengths: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly subScores: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly summary: {
+                readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
             };
@@ -934,7 +1127,22 @@ type ContractBase = Omit<
                 readonly aiScore: { readonly column: 'aiScore' };
                 readonly applicationId: { readonly column: 'applicationId' };
                 readonly createdAt: { readonly column: 'createdAt' };
+                readonly decision: { readonly column: 'decision' };
+                readonly decisionThreshold: { readonly column: 'decisionThreshold' };
+                readonly gaps: { readonly column: 'gaps' };
                 readonly id: { readonly column: 'id' };
+                readonly interviewQuestions: { readonly column: 'interviewQuestions' };
+                readonly jobPosition: { readonly column: 'jobPosition' };
+                readonly matchedSkills: { readonly column: 'matchedSkills' };
+                readonly missingSkills: { readonly column: 'missingSkills' };
+                readonly mode: { readonly column: 'mode' };
+                readonly modelVersion: { readonly column: 'modelVersion' };
+                readonly rawResponse: { readonly column: 'rawResponse' };
+                readonly recommendation: { readonly column: 'recommendation' };
+                readonly scoreJustification: { readonly column: 'scoreJustification' };
+                readonly strengths: { readonly column: 'strengths' };
+                readonly subScores: { readonly column: 'subScores' };
+                readonly summary: { readonly column: 'summary' };
               };
             };
           };

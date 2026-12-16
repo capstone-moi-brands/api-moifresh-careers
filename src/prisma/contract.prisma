@@ -52,6 +52,10 @@ model Application {
   qualification        String?
   coverLetter          String?
   questionnaireAnswers String?
+  // Status proses AI screening otomatis. Nilai: PENDING | PROCESSING | COMPLETED | FAILED | SKIPPED.
+  // Disimpan di record lamaran agar HRD bisa melihat status proses screening sejak awal.
+  screeningStatus String  @default("PENDING")
+  screeningError  String?
   createdAt DateTime          @default(now()) @onCreate(now())
 
   user User @relation(fields: [userId], references: [id])
@@ -67,6 +71,23 @@ model ScreeningResult {
   applicationId String   @unique
   aiScore       Int
   aiInsight     String
+  // Detail analisis AI yang terstruktur. Semuanya nullable & aditif agar migrasi
+  // tidak merusak data lama. Kolom berisi daftar (array) disimpan sebagai string JSON.
+  decision           String?
+  decisionThreshold  Int?
+  scoreJustification String?
+  summary            String?
+  strengths          String?
+  gaps               String?
+  recommendation     String?
+  interviewQuestions String?
+  matchedSkills      String?
+  missingSkills      String?
+  subScores          String?
+  jobPosition        String?
+  modelVersion       String?
+  mode               String?
+  rawResponse        String?
   createdAt     DateTime @default(now()) @onCreate(now())
 
   application Application @relation(fields: [applicationId], references: [id])

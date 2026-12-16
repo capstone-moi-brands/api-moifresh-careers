@@ -135,6 +135,20 @@
                   "kind": "scalar"
                 }
               },
+              "screeningError": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "screeningStatus": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "status": {
                 "nullable": false,
                 "type": {
@@ -231,6 +245,12 @@
                 },
                 "questionnaireAnswers": {
                   "column": "questionnaireAnswers"
+                },
+                "screeningError": {
+                  "column": "screeningError"
+                },
+                "screeningStatus": {
+                  "column": "screeningStatus"
                 },
                 "status": {
                   "column": "status"
@@ -382,8 +402,113 @@
                   }
                 }
               },
+              "decision": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "decisionThreshold": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "gaps": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "id": {
                 "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "interviewQuestions": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "jobPosition": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "matchedSkills": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "missingSkills": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "mode": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "modelVersion": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "rawResponse": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "recommendation": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "scoreJustification": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "strengths": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "subScores": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "summary": {
+                "nullable": true,
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
@@ -422,8 +547,53 @@
                 "createdAt": {
                   "column": "createdAt"
                 },
+                "decision": {
+                  "column": "decision"
+                },
+                "decisionThreshold": {
+                  "column": "decisionThreshold"
+                },
+                "gaps": {
+                  "column": "gaps"
+                },
                 "id": {
                   "column": "id"
+                },
+                "interviewQuestions": {
+                  "column": "interviewQuestions"
+                },
+                "jobPosition": {
+                  "column": "jobPosition"
+                },
+                "matchedSkills": {
+                  "column": "matchedSkills"
+                },
+                "missingSkills": {
+                  "column": "missingSkills"
+                },
+                "mode": {
+                  "column": "mode"
+                },
+                "modelVersion": {
+                  "column": "modelVersion"
+                },
+                "rawResponse": {
+                  "column": "rawResponse"
+                },
+                "recommendation": {
+                  "column": "recommendation"
+                },
+                "scoreJustification": {
+                  "column": "scoreJustification"
+                },
+                "strengths": {
+                  "column": "strengths"
+                },
+                "subScores": {
+                  "column": "subScores"
+                },
+                "summary": {
+                  "column": "summary"
                 }
               },
               "namespaceId": "public",
@@ -590,6 +760,20 @@
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": true
+                },
+                "screeningError": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "screeningStatus": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": "PENDING"
+                  },
+                  "nullable": false
                 },
                 "status": {
                   "codecId": "pg/text@1",
@@ -784,10 +968,85 @@
                     "precision": 3
                   }
                 },
+                "decision": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "decisionThreshold": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                },
+                "gaps": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "id": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
+                },
+                "interviewQuestions": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "jobPosition": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "matchedSkills": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "missingSkills": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "mode": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "modelVersion": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "rawResponse": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "recommendation": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "scoreJustification": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "strengths": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "subScores": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "summary": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
                 }
               },
               "foreignKeys": [
@@ -930,7 +1189,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "22d05ec53b64af3a39d677153cc00d45cd7ab7020f467bb39727e15742105224"
+    "storageHash": "d2f934ae1a3fdf1c3c9c0afc6679c4bdc94599eeb6a0079cbdbb6631a3e7f246"
   },
   "execution": {
     "executionHash": "59bbca5e4e7e595b5a8dc6218df83b19c3aab0e02f132ff84380abb92173beb1",

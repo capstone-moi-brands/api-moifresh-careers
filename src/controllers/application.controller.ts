@@ -179,16 +179,22 @@ export const applyJob = async (req: Request, res: Response): Promise<void> => {
             throw createError;
         }
 
-        // AI Screening Railway SELALU dijalankan otomatis saat pelamar mengunggah CV,
+        // AI Screening SELALU dijalankan otomatis begitu lamaran tersimpan,
         // kecuali pelamar secara eksplisit memilih screening manual.
         const optOutScreening = isScreeningOptedOut(body);
 
         let screeningResult = null;
-        if (!optOutScreening) {
+        if (optOutScreening) {
+            // Tandai bahwa screening dilewati atas permintaan pelamar.
+            await db.orm.public.Application
+                .where({ id: newApplication.id })
+                .update({ screeningStatus: 'SKIPPED' });
+        } else {
             try {
                 screeningResult = await evaluateAndSaveAIScreening(newApplication.id);
             } catch (error) {
-                // Log detail error (tanpa PII mentah kandidat maupun SCREENING_API_KEY).
+                // Kegagalan screening tidak boleh menggagalkan pelamaran. Status
+                // FAILED sudah ditandai di dalam evaluateAndSaveAIScreening.
                 console.error(
                     `Auto AI screening gagal untuk lamaran ${newApplication.id}; lamaran tetap tersimpan tanpa hasil screening.`,
                     error
@@ -196,19 +202,21 @@ export const applyJob = async (req: Request, res: Response): Promise<void> => {
             }
         }
 
-        const finalStatus = screeningResult ? 'SCREENED' : 'PENDING';
+        // Ambil ulang lamaran agar respons menyertakan status & hasil screening terbaru.
+        const savedApplication = await db.orm.public.Application
+            .where({ id: newApplication.id })
+            .include('screeningResult')
+            .first();
+
+        const application = savedApplication ?? { ...newApplication, screeningResult };
 
         res.status(201).json({
             message: optOutScreening
                 ? 'Lamaran pekerjaan berhasil dikirim! (AI screening dilewati atas permintaan pelamar)'
                 : screeningResult
                     ? 'Lamaran pekerjaan berhasil dikirim dan otomatis di-screening oleh AI!'
-                    : 'Lamaran pekerjaan berhasil dikirim!',
-            application: {
-                ...newApplication,
-                status: finalStatus,
-                screeningResult,
-            },
+                    : 'Lamaran pekerjaan berhasil dikirim! Screening AI akan tersedia setelah layanan pulih.',
+            application,
             metadata: {
                 expectedSalary: newApplication.expectedSalary ?? null,
                 qualification: newApplication.qualification ?? null,
@@ -217,6 +225,7 @@ export const applyJob = async (req: Request, res: Response): Promise<void> => {
                 screening: {
                     optedOut: optOutScreening,
                     performed: Boolean(screeningResult),
+                    status: application.screeningStatus ?? (optOutScreening ? 'SKIPPED' : 'PENDING'),
                 },
             },
         });
