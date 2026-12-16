@@ -34,6 +34,17 @@ model Job {
   description  String
   requirements String
   brand        String
+  // Field tambahan dari modal "Edit Lowongan" HRD. Semuanya opsional/nullable
+  // agar migrasi bersifat aditif dan tidak merusak data lowongan yang sudah ada.
+  department   String?
+  quota        Int?
+  filledQuota  Int?
+  openDate     DateTime?
+  closeDate    DateTime?
+  priority     String?
+  jobType      String?
+  location     String?
+  isOpen       Boolean   @default(true)
   status       JobStatus @default(OPEN)
   createdAt    DateTime  @default(now()) @onCreate(now())
 

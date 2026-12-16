@@ -13,6 +13,8 @@
  * - Tidak ada PII mentah kandidat (nama, dsb.) yang dicatat ke log.
  */
 
+import { db } from '../prisma/db';
+
 export type MoiJobId =
     | 'MOI-OPS-01'
     | 'MOI-OPS-02'
@@ -523,16 +525,42 @@ export const normalizeScreeningResponse = (
 };
 
 /**
+ * Mengambil data lowongan terbaru langsung dari database memakai `jobId` lamaran.
+ * Best-effort: bila `jobId` kosong atau query gagal, dikembalikan `null` sehingga
+ * pemanggil memakai konteks lowongan yang tersedia tanpa menggagalkan screening.
+ */
+const fetchFreshJob = async (jobId?: string | null) => {
+    if (!jobId) return null;
+    try {
+        return await db.orm.public.Job.where({ id: String(jobId) }).first();
+    } catch (error) {
+        console.warn(
+            `Screening: gagal mengambil data lowongan terbaru untuk jobId=${String(jobId)}; ` +
+                'menggunakan konteks lowongan yang tersedia.',
+            error instanceof Error ? error.message : error
+        );
+        return null;
+    }
+};
+
+/**
  * Memanggil layanan MOI Screening FastAPI.
  *
  * Mengembalikan `ScreeningOutcome` saat sukses, atau `null` bila service
  * tidak dikonfigurasi, timeout, membalas status non-2xx, atau gagal terhubung.
  * Fungsi ini tidak pernah melempar error sehingga pemanggil (mis.
  * `POST /api/applications`) tetap sukses walau screening gagal.
+ *
+ * Data lowongan SELALU diambil segar dari database memakai `jobId` lamaran agar
+ * deskripsi & kualifikasi terbaru (hasil edit HRD) yang dipakai AI — bukan nilai
+ * lama yang dikirim pemanggil, dan bukan template hardcoded bawaan layanan AI
+ * (mis. "Operational Staff" / "Food Handling") ketika lowongan sudah punya
+ * deskripsi/kualifikasi sendiri.
  */
 export const requestScreening = async (
     candidate: ScreeningCandidateInput,
-    jobTitle?: string | null
+    jobTitle?: string | null,
+    jobId?: string | null
 ): Promise<ScreeningOutcome | null> => {
     const baseUrl = resolveScreeningBaseUrl();
     const apiKey = process.env['SCREENING_API_KEY'] ?? '';
@@ -544,12 +572,18 @@ export const requestScreening = async (
         return null;
     }
 
-    const desiredPosition =
-        String(candidate.desiredPosition ?? jobTitle ?? '').trim() || 'Posisi Pekerjaan';
+    // Ambil lowongan terbaru dari DB; nilai dari DB diprioritaskan di atas nilai
+    // yang dikirim pemanggil agar perubahan deskripsi/kualifikasi selalu terbaca.
+    const freshJob = await fetchFreshJob(jobId);
 
-    const resolvedJobTitle = String(jobTitle ?? desiredPosition).trim() || desiredPosition;
-    const jobDescription = String(candidate.jobDescription ?? '').trim();
-    const jobRequirements = String(candidate.jobRequirements ?? '').trim();
+    const desiredPosition =
+        String(candidate.desiredPosition ?? jobTitle ?? freshJob?.title ?? '').trim() ||
+        'Posisi Pekerjaan';
+
+    const resolvedJobTitle =
+        String(freshJob?.title ?? jobTitle ?? desiredPosition).trim() || desiredPosition;
+    const jobDescription = String(freshJob?.description ?? candidate.jobDescription ?? '').trim();
+    const jobRequirements = String(freshJob?.requirements ?? candidate.jobRequirements ?? '').trim();
     const skills = Array.isArray(candidate.skills)
         ? candidate.skills.map((s) => String(s).trim()).filter((s) => s.length > 0).slice(0, 50)
         : [];

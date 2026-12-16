@@ -32,7 +32,8 @@ const setScreeningState = async (
  * Alur:
  * 1. Tandai lamaran sebagai PROCESSING.
  * 2. Ekstraksi teks CV PDF + susun profil kandidat terstruktur (skill/pendidikan/pengalaman).
- * 3. Panggil layanan AI dengan konteks lengkap (judul posisi, deskripsi, persyaratan,
+ * 3. Ambil data lowongan terbaru dari database (via `jobId` lamaran) lalu panggil
+ *    layanan AI dengan konteks lengkap (judul posisi, deskripsi, persyaratan,
  *    teks CV, dan surat lamaran).
  * 4. Simpan detail terstruktur (skor, justifikasi, kelebihan, gap, rekomendasi,
  *    pertanyaan wawancara, sub-skor, dsb.) lalu tandai COMPLETED.
@@ -90,7 +91,8 @@ export const evaluateAndSaveAIScreening = async (applicationId: string) => {
                 certifications: profile.certifications,
                 experienceYears: profile.experienceYears,
             },
-            jobTitle
+            jobTitle,
+            application.jobId
         );
     } catch (error) {
         // Log detail error (tanpa PII mentah kandidat maupun SCREENING_API_KEY).

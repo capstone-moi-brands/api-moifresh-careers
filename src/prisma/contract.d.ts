@@ -23,7 +23,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'d2f934ae1a3fdf1c3c9c0afc6679c4bdc94599eeb6a0079cbdbb6631a3e7f246'>;
+  StorageHashBase<'c4d26cfc602c5197f4cc10cfd8289127a3f3b1b1d17526e8ee5ed48ec59a9286'>;
 export type ExecutionHash =
   ExecutionHashBase<'59bbca5e4e7e595b5a8dc6218df83b19c3aab0e02f132ff84380abb92173beb1'>;
 export type ProfileHash =
@@ -361,9 +361,18 @@ export namespace Models {
   };
   export type public_Job = {
     brand: FieldOutputTypes['public']['Job']['brand'];
+    closeDate: FieldOutputTypes['public']['Job']['closeDate'];
     createdAt: FieldOutputTypes['public']['Job']['createdAt'];
+    department: FieldOutputTypes['public']['Job']['department'];
     description: FieldOutputTypes['public']['Job']['description'];
+    filledQuota: FieldOutputTypes['public']['Job']['filledQuota'];
     id: FieldOutputTypes['public']['Job']['id'];
+    isOpen: FieldOutputTypes['public']['Job']['isOpen'];
+    jobType: FieldOutputTypes['public']['Job']['jobType'];
+    location: FieldOutputTypes['public']['Job']['location'];
+    openDate: FieldOutputTypes['public']['Job']['openDate'];
+    priority: FieldOutputTypes['public']['Job']['priority'];
+    quota: FieldOutputTypes['public']['Job']['quota'];
     requirements: FieldOutputTypes['public']['Job']['requirements'];
     status: FieldOutputTypes['public']['Job']['status'];
     title: FieldOutputTypes['public']['Job']['title'];
@@ -569,6 +578,13 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
+                readonly closeDate: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
                 readonly createdAt: {
                   readonly dataType: 'pg/timestamptz';
                   readonly codecId: 'pg/timestamptz-date@1';
@@ -577,16 +593,69 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
+                readonly department: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly description: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
                   readonly many: false;
                 };
+                readonly filledQuota: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly id: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly isOpen: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', true>;
+                  };
+                  readonly many: false;
+                };
+                readonly jobType: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly location: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly openDate: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly priority: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly quota: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
                   readonly many: false;
                 };
                 readonly requirements: {
@@ -962,6 +1031,14 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly closeDate: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
               readonly createdAt: {
                 readonly nullable: false;
                 readonly type: {
@@ -970,13 +1047,49 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                 };
               };
+              readonly department: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly description: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly filledQuota: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
               readonly id: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly isOpen: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly jobType: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly location: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly openDate: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly priority: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly quota: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
               readonly requirements: {
                 readonly nullable: false;
@@ -1009,9 +1122,18 @@ type ContractBase = Omit<
               readonly namespaceId: 'public';
               readonly fields: {
                 readonly brand: { readonly column: 'brand' };
+                readonly closeDate: { readonly column: 'closeDate' };
                 readonly createdAt: { readonly column: 'createdAt' };
+                readonly department: { readonly column: 'department' };
                 readonly description: { readonly column: 'description' };
+                readonly filledQuota: { readonly column: 'filledQuota' };
                 readonly id: { readonly column: 'id' };
+                readonly isOpen: { readonly column: 'isOpen' };
+                readonly jobType: { readonly column: 'jobType' };
+                readonly location: { readonly column: 'location' };
+                readonly openDate: { readonly column: 'openDate' };
+                readonly priority: { readonly column: 'priority' };
+                readonly quota: { readonly column: 'quota' };
                 readonly requirements: { readonly column: 'requirements' };
                 readonly status: { readonly column: 'status' };
                 readonly title: { readonly column: 'title' };
