@@ -544,6 +544,52 @@ const fetchFreshJob = async (jobId?: string | null) => {
 };
 
 /**
+ * Memecah teks lowongan menjadi butir-butir skill/kualifikasi.
+ * Pemisah: baris baru (`\n`/`\r`), koma, titik koma, dan bullet (`•`/`·`).
+ * Penanda daftar di awal butir (`-`, `*`, `1.`) dibuang.
+ */
+const splitSkillPoints = (text: string): string[] =>
+    text
+        .split(/[\n\r,;•·]+/)
+        .map((item) => item.replace(/^\s*(?:[-*•·]|\d+[.)])\s*/, ''))
+        .map((item) => item.replace(/\s+/g, ' ').trim())
+        .filter((item) => item.length >= 2 && item.length <= 200);
+
+/**
+ * Menurunkan daftar `required_skills` DINAMIS dari persyaratan & deskripsi
+ * lowongan di database (bukan template hardcoded seperti "Operational Staff" /
+ * "Customer Service" / "Food Handling"). Butir dipecah berdasarkan baris baru
+ * (`\n`) atau koma; bila teks tidak memuat pemisah, kalimat utuhnya dipakai
+ * sebagai satu butir. Hasil di-dedupe (case-insensitive) & dibatasi jumlahnya
+ * agar payload ke layanan AI tetap ringkas.
+ */
+export const extractRequiredSkills = (...texts: Array<string | null | undefined>): string[] => {
+    const items: string[] = [];
+    const seen = new Set<string>();
+
+    for (const text of texts) {
+        const raw = String(text ?? '').trim();
+        if (!raw) continue;
+
+        let points = splitSkillPoints(raw);
+        // Bila tidak terpecah (tanpa pemisah baris/koma), pakai kalimat utuh.
+        if (points.length === 0) {
+            const single = raw.replace(/\s+/g, ' ').trim();
+            if (single.length >= 2) points = [single.slice(0, 200)];
+        }
+
+        for (const point of points) {
+            const key = point.toLowerCase();
+            if (seen.has(key)) continue;
+            seen.add(key);
+            items.push(point);
+        }
+    }
+
+    return items.slice(0, 30);
+};
+
+/**
  * Memanggil layanan MOI Screening FastAPI.
  *
  * Mengembalikan `ScreeningOutcome` saat sukses, atau `null` bila service
@@ -595,11 +641,29 @@ export const requestScreening = async (
     // kualifikasi/persyaratan, teks hasil ekstraksi CV PDF, dan surat lamaran.
     // Field konteks tambahan diletakkan di dalam `candidate` karena skema layanan
     // mengizinkan `additionalProperties` sehingga aman untuk penilaian mendalam.
+    // Daftar `required_skills` DINAMIS yang diturunkan dari persyaratan &
+    // deskripsi lowongan di database. Tidak pernah memakai template hardcoded
+    // (mis. "Customer Service", "Food Handling", "POS System", "Teamwork")
+    // selama data lowongan tersedia.
+    const requiredSkills = extractRequiredSkills(jobRequirements, jobDescription);
+
     const payload = {
         job_id: mapJobTitleToMoiJobId(resolvedJobTitle),
+        // Field posisi/peran SELALU dibangun dari `job.title` lowongan tersebut
+        // (bukan nilai hardcoded seperti "Operational Staff").
+        position: resolvedJobTitle,
+        role: resolvedJobTitle,
         job_title: resolvedJobTitle,
+        // Deskripsi & persyaratan dibangun dari `job.description`/`job.requirements`,
+        // disertai alias agar kompatibel dengan skema layanan AI.
+        description: jobDescription || null,
         job_description: jobDescription || null,
+        requirements: jobRequirements || null,
+        qualifications: jobRequirements || null,
         job_requirements: jobRequirements || null,
+        // Skill wajib lowongan (alias `required_skills`/`skills`) dari DB.
+        required_skills: requiredSkills,
+        skills: requiredSkills,
         candidate: {
             candidate_id: candidate.candidateId ?? null,
             full_name: candidate.fullName,

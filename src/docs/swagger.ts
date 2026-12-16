@@ -1,6 +1,48 @@
 import { Application, Request, Response } from 'express';
 import swaggerUi from 'swagger-ui-express';
 
+// Operasi re-screening dipakai untuk dua jalur: kanonik router
+// (`/api/screenings/...`) dan alias singular (`/api/screening/...`) yang diminta klien.
+const rescreenScreeningOperation = {
+  post: {
+    tags: ['AI Screening'],
+    summary: 'Menjalankan Ulang AI Screening (Khusus HR)',
+    description:
+      'Mengambil ulang lamaran beserta data lowongan terbaru dari database, menjalankan ulang AI screening dengan konteks lowongan terkini, lalu menyimpan (upsert) hasilnya ke ScreeningResult lamaran tersebut.',
+    security: [{ bearerAuth: [] }],
+    parameters: [
+      {
+        name: 'applicationId',
+        in: 'path',
+        required: true,
+        description: 'ID Lamaran Kerja (UUID)',
+        schema: { type: 'string' },
+      },
+    ],
+    responses: {
+      '200': {
+        description: 'Screening AI berhasil dijalankan ulang',
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              properties: {
+                message: { type: 'string' },
+                screening: { $ref: '#/components/schemas/ScreeningResult' },
+              },
+            },
+          },
+        },
+      },
+      '400': { description: 'ID lamaran tidak valid' },
+      '401': { description: 'Tidak terotentikasi' },
+      '403': { description: 'Akses ditolak (Bukan role HR)' },
+      '404': { description: 'Lamaran tidak ditemukan' },
+      '503': { description: 'Layanan screening sedang tidak tersedia' },
+    },
+  },
+};
+
 export const swaggerSpec = {
   openapi: '3.0.0',
   info: {
@@ -965,6 +1007,8 @@ export const swaggerSpec = {
         },
       },
     },
+    '/api/screenings/{applicationId}/rescreen': rescreenScreeningOperation,
+    '/api/screening/{applicationId}/rescreen': rescreenScreeningOperation,
   },
 };
 

@@ -188,6 +188,58 @@ export const screenApplication = async (req: Request, res: Response): Promise<vo
     }
 };
 
+/**
+ * Menjalankan ULANG AI screening untuk sebuah lamaran (khusus HR).
+ *
+ * Alur: ambil ulang `application` beserta data lowongan terbaru dari database,
+ * panggil `requestScreening` ulang (yang selalu menarik `job.title`,
+ * `job.description`, & `job.requirements` terbaru dari DB), lalu simpan hasilnya
+ * secara upsert ke `ScreeningResult` milik lamaran tersebut. Berguna untuk
+ * pengujian maupun saat HRD mengubah deskripsi/kualifikasi lowongan dan ingin
+ * menilai ulang pelamar tanpa menunggu alur pelamaran baru.
+ */
+export const rescreenApplication = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const applicationId = Array.isArray(req.params.applicationId)
+            ? req.params.applicationId[0]
+            : req.params.applicationId;
+
+        if (!applicationId) {
+            res.status(400).json({ message: 'ID lamaran wajib disertakan!' });
+            return;
+        }
+
+        // Ambil ulang lamaran beserta data lowongan terbaru langsung dari database.
+        const application = await db.orm.public.Application
+            .where({ id: String(applicationId) })
+            .include('job')
+            .first();
+
+        if (!application) {
+            res.status(404).json({ message: 'Lamaran tidak ditemukan!' });
+            return;
+        }
+
+        // `evaluateAndSaveAIScreening` memanggil `requestScreening` ulang dengan data
+        // lowongan terbaru lalu meng-upsert `ScreeningResult` (update bila sudah ada,
+        // create bila belum) dan menandai lamaran sebagai SCREENED/COMPLETED.
+        const screeningResult = await evaluateAndSaveAIScreening(String(applicationId));
+        if (!screeningResult) {
+            res.status(503).json({
+                message: 'Layanan screening sedang tidak tersedia. Silakan coba beberapa saat lagi.',
+            });
+            return;
+        }
+
+        res.status(200).json({
+            message: 'Screening AI berhasil dijalankan ulang dengan data lowongan terbaru!',
+            screening: screeningResult,
+        });
+    } catch (error) {
+        res.status(500).json({ message: 'Error server', error });
+    }
+};
+
 export const getScreeningResult = async (req: Request, res: Response): Promise<void> => {
     try {
         const applicationId = Array.isArray(req.params.applicationId)

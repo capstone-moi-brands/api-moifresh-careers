@@ -146,6 +146,11 @@ export const getAllJobs = async (req: Request, res: Response): Promise<void> => 
     try {
         const { brand, status, search } = req.query;
 
+        // Sengaja TANPA `.select(...)` yang mempersempit: default fetch Prisma 8
+        // mengembalikan SELURUH kolom scalar model Job (id, title, description,
+        // requirements, brand, department, quota, filledQuota, openDate, closeDate,
+        // priority, jobType, location, isOpen, status, createdAt). Jangan
+        // menambahkan `.select(...)` parsial di sini agar respons tidak terpotong.
         let query = db.orm.public.Job;
 
         if (status && (status === 'OPEN' || status === 'CLOSED')) {
@@ -176,6 +181,10 @@ export const getJobById = async (req: Request, res: Response): Promise<void> => 
     try {
         const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
 
+        // Tanpa `.select(...)` yang mempersempit agar `.first()` mengembalikan
+        // seluruh kolom scalar model Job (default fetch Prisma 8 = semua scalar),
+        // termasuk department, quota, filledQuota, openDate, closeDate, priority,
+        // jobType, location, dan isOpen — sehingga detail lowongan tidak terpotong.
         const job = await db.orm.public.Job.where({ id: id as string }).first();
         if (!job) {
             res.status(404).json({ message: 'Lowongan pekerjaan tidak ditemukan!' });

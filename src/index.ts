@@ -59,6 +59,8 @@ app.use('/api/auth', authRoutes);
 app.use('/api/jobs', jobRoutes);
 app.use('/api/applications', applicationRoutes);
 app.use('/api/screenings', screeningRoutes);
+// Alias singular: endpoint re-screening diminta pada path `/api/screening/...`.
+app.use('/api/screening', screeningRoutes);
 
 app.get('/', (req: Request, res: Response) => {
     res.json({
