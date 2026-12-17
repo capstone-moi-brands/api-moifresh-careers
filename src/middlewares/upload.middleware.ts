@@ -92,6 +92,71 @@ export const uploadCV = multer({
     fileFilter,
 });
 
+// ---------------------------------------------------------------------------
+// Upload foto profil (avatar) untuk fitur "Perbarui Profil".
+// ---------------------------------------------------------------------------
+
+const avatarUploadDir = path.join(process.cwd(), 'uploads', 'avatars');
+if (!fs.existsSync(avatarUploadDir)) {
+    fs.mkdirSync(avatarUploadDir, { recursive: true });
+}
+
+const avatarStorage = multer.diskStorage({
+    destination: (_req, _file, cb) => {
+        cb(null, avatarUploadDir);
+    },
+    filename: (_req, file, cb) => {
+        const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
+        const ext = path.extname(file.originalname).toLowerCase() || '.jpg';
+        cb(null, `avatar-${uniqueSuffix}${ext}`);
+    },
+});
+
+// Hanya berkas gambar yang diizinkan sebagai foto profil.
+const ALLOWED_AVATAR_MIME_TYPES = [
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'image/gif',
+];
+
+// Nama field berkas foto profil yang dikenal (referensi/kompatibilitas frontend).
+export const AVATAR_FILE_FIELDS = [
+    'avatar',
+    'photo',
+    'foto',
+    'profilePicture',
+    'profilePhoto',
+    'image',
+    'file',
+];
+
+const avatarFileFilter: multer.Options['fileFilter'] = (_req, file, cb) => {
+    if (!ALLOWED_AVATAR_MIME_TYPES.includes(file.mimetype)) {
+        cb(
+            uploadValidationError(
+                'Format foto profil tidak didukung! Gunakan gambar JPG, PNG, WEBP, atau GIF.'
+            )
+        );
+        return;
+    }
+    cb(null, true);
+};
+
+// Middleware fleksibel untuk PUT/PATCH /api/profile. Memakai `upload.any()` agar
+// menerima berkas foto dari nama field apa pun (avatar, photo, foto, file, dst.)
+// tanpa memicu MulterError "Unexpected file field". Untuk request non-multipart
+// (application/json), Multer melewatinya begitu saja sehingga body JSON tetap
+// diproses oleh express.json().
+export const uploadAvatar = multer({
+    storage: avatarStorage,
+    limits: {
+        fileSize: 3 * 1024 * 1024,
+        files: 1,
+    },
+    fileFilter: avatarFileFilter,
+}).any();
+
 // Middleware fleksibel untuk POST /api/applications. Memakai `upload.any()`
 // sehingga menerima berkas dari field apa pun (cv, resume, coverLetter,
 // suratLamaran, file, dst.) dan tidak lagi memicu MulterError

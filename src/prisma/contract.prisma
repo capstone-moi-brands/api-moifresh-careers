@@ -22,10 +22,25 @@ enum ApplicationStatus {
 
 model User {
   id        String   @id @onCreate(uuid())
+  // Nama lengkap pengguna. Sudah dipakai endpoint auth/application; DIPERTAHANKAN
+  // (non-null) agar tidak breaking change.
   name      String
   email     String   @unique
   password  String
   role      Role     @default(APPLICANT)
+  // Field profil tambahan untuk fitur "Perbarui Profil". Semuanya opsional/nullable
+  // (aditif) agar migrasi tidak merusak data user lama.
+  phone     String?
+  location  String?
+  avatarUrl String?
+  // Penanda Fresh Graduate (opsional). Default false bila tidak diisi.
+  isFreshGraduate Boolean? @default(false)
+  // Riwayat karir, pendidikan, lisensi & sertifikasi, serta keahlian. Disimpan
+  // sebagai JSON (jsonb) sehingga frontend dapat mengirim objek/array terstruktur.
+  careerHistory   Json?
+  education       Json?
+  certifications  Json?
+  skills          Json?
   createdAt DateTime @default(now()) @onCreate(now())
 
   applications Application[]

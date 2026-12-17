@@ -735,6 +735,27 @@
           },
           "User": {
             "fields": {
+              "avatarUrl": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "careerHistory": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/json@1",
+                  "kind": "scalar"
+                }
+              },
+              "certifications": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/json@1",
+                  "kind": "scalar"
+                }
+              },
               "createdAt": {
                 "nullable": false,
                 "type": {
@@ -743,6 +764,13 @@
                   "typeParams": {
                     "precision": 3
                   }
+                }
+              },
+              "education": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/json@1",
+                  "kind": "scalar"
                 }
               },
               "email": {
@@ -754,6 +782,20 @@
               },
               "id": {
                 "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "isFreshGraduate": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
+              "location": {
+                "nullable": true,
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
@@ -773,6 +815,13 @@
                   "kind": "scalar"
                 }
               },
+              "phone": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "role": {
                 "nullable": false,
                 "type": {
@@ -784,6 +833,13 @@
                   "entityName": "Role",
                   "namespaceId": "public",
                   "plane": "domain"
+                }
+              },
+              "skills": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/json@1",
+                  "kind": "scalar"
                 }
               }
             },
@@ -806,8 +862,20 @@
             },
             "storage": {
               "fields": {
+                "avatarUrl": {
+                  "column": "avatarUrl"
+                },
+                "careerHistory": {
+                  "column": "careerHistory"
+                },
+                "certifications": {
+                  "column": "certifications"
+                },
                 "createdAt": {
                   "column": "createdAt"
+                },
+                "education": {
+                  "column": "education"
                 },
                 "email": {
                   "column": "email"
@@ -815,14 +883,26 @@
                 "id": {
                   "column": "id"
                 },
+                "isFreshGraduate": {
+                  "column": "isFreshGraduate"
+                },
+                "location": {
+                  "column": "location"
+                },
                 "name": {
                   "column": "name"
                 },
                 "password": {
                   "column": "password"
                 },
+                "phone": {
+                  "column": "phone"
+                },
                 "role": {
                   "column": "role"
+                },
+                "skills": {
+                  "column": "skills"
                 }
               },
               "namespaceId": "public",
@@ -1301,6 +1381,21 @@
                 }
               ],
               "columns": {
+                "avatarUrl": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "careerHistory": {
+                  "codecId": "pg/json@1",
+                  "dataType": "pg/json",
+                  "nullable": true
+                },
+                "certifications": {
+                  "codecId": "pg/json@1",
+                  "dataType": "pg/json",
+                  "nullable": true
+                },
                 "createdAt": {
                   "codecId": "pg/timestamptz-date@1",
                   "dataType": "pg/timestamptz",
@@ -1313,6 +1408,11 @@
                     "precision": 3
                   }
                 },
+                "education": {
+                  "codecId": "pg/json@1",
+                  "dataType": "pg/json",
+                  "nullable": true
+                },
                 "email": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -1323,6 +1423,20 @@
                   "dataType": "pg/text",
                   "nullable": false
                 },
+                "isFreshGraduate": {
+                  "codecId": "pg/bool@1",
+                  "dataType": "pg/bool",
+                  "default": {
+                    "kind": "literal",
+                    "value": false
+                  },
+                  "nullable": true
+                },
+                "location": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "name": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -1332,6 +1446,11 @@
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
+                },
+                "phone": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
                 },
                 "role": {
                   "codecId": "pg/text@1",
@@ -1347,6 +1466,11 @@
                     "namespaceId": "public",
                     "plane": "storage"
                   }
+                },
+                "skills": {
+                  "codecId": "pg/json@1",
+                  "dataType": "pg/json",
+                  "nullable": true
                 }
               },
               "foreignKeys": [],
@@ -1396,7 +1520,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "352ddbc617f1e0aa72f16a1a9306a4d638b781f8785b2d6acc47bcfb2fa2024b"
+    "storageHash": "2005cf1d9ce722edd5414d06588806868b135878a7c90c78957431a0d4af3d23"
   },
   "execution": {
     "executionHash": "59bbca5e4e7e595b5a8dc6218df83b19c3aab0e02f132ff84380abb92173beb1",

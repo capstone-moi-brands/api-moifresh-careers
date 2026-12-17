@@ -43,6 +43,76 @@ const rescreenScreeningOperation = {
   },
 };
 
+// Operasi pembaruan profil dipakai oleh PUT /api/profile dan alias PATCH /api/profile
+// (keduanya menuju handler yang sama).
+const updateProfileOperation = {
+  tags: ['Profile'],
+  summary: 'Memperbarui Profil Pengguna (PUT/PATCH)',
+  description:
+    'Memperbarui profil user yang sedang login (partial update). Menerima application/json maupun multipart/form-data (untuk unggah berkas foto profil). Semua field OPSIONAL: hanya field yang dikirim yang diubah.',
+  security: [{ bearerAuth: [] }],
+  requestBody: {
+    required: true,
+    content: {
+      'application/json': {
+        schema: { $ref: '#/components/schemas/UpdateProfileRequest' },
+      },
+      'multipart/form-data': {
+        schema: {
+          type: 'object',
+          properties: {
+            name: { type: 'string', description: 'Nama lengkap pengguna' },
+            phone: { type: 'string', description: 'Nomor telepon/WhatsApp' },
+            location: { type: 'string', description: 'Lokasi/kota domisili' },
+            isFreshGraduate: {
+              type: 'boolean',
+              description: 'Penanda Fresh Graduate (true/false)',
+            },
+            careerHistory: {
+              type: 'string',
+              description: 'Riwayat karir (string JSON array/objek)',
+            },
+            education: { type: 'string', description: 'Riwayat pendidikan (string JSON array/objek)' },
+            certifications: {
+              type: 'string',
+              description: 'Lisensi & sertifikasi (string JSON array/objek)',
+            },
+            skills: { type: 'string', description: 'Keahlian (string JSON array string)' },
+            avatarUrl: {
+              type: 'string',
+              description: 'URL/path foto profil bila tidak mengunggah berkas',
+            },
+            avatar: {
+              type: 'string',
+              format: 'binary',
+              description: 'Berkas foto profil (JPG/PNG/WEBP/GIF, maks. 3MB)',
+            },
+          },
+        },
+      },
+    },
+  },
+  responses: {
+    '200': {
+      description: 'Profil berhasil diperbarui',
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            properties: {
+              message: { type: 'string', example: 'Profil berhasil diperbarui!' },
+              user: { $ref: '#/components/schemas/User' },
+            },
+          },
+        },
+      },
+    },
+    '400': { description: 'Tidak ada field profil yang dikirim, atau format berkas tidak valid' },
+    '401': { description: 'Tidak terotentikasi' },
+    '404': { description: 'User tidak ditemukan' },
+  },
+};
+
 export const swaggerSpec = {
   openapi: '3.0.0',
   info: {
@@ -84,7 +154,117 @@ export const swaggerSpec = {
           name: { type: 'string', example: 'John Doe' },
           email: { type: 'string', format: 'email', example: 'johndoe@moibrands.com' },
           role: { type: 'string', enum: ['HR', 'APPLICANT'], example: 'APPLICANT' },
+          phone: {
+            type: 'string',
+            nullable: true,
+            description: 'Nomor telepon/WhatsApp pengguna',
+            example: '081234567890',
+          },
+          location: {
+            type: 'string',
+            nullable: true,
+            description: 'Lokasi/kota domisili pengguna',
+            example: 'Jakarta Selatan',
+          },
+          avatarUrl: {
+            type: 'string',
+            nullable: true,
+            description: 'URL/path foto profil (mis. /uploads/avatars/avatar-1712345678.jpg)',
+            example: '/uploads/avatars/avatar-1712345678.jpg',
+          },
+          isFreshGraduate: {
+            type: 'boolean',
+            nullable: true,
+            default: false,
+            description: 'Penanda apakah pengguna Fresh Graduate',
+            example: true,
+          },
+          careerHistory: {
+            type: 'object',
+            nullable: true,
+            description: 'Riwayat karir/pengalaman kerja (JSON bebas: array/objek)',
+            additionalProperties: true,
+          },
+          education: {
+            type: 'object',
+            nullable: true,
+            description: 'Riwayat pendidikan (JSON bebas: array/objek)',
+            additionalProperties: true,
+          },
+          certifications: {
+            type: 'object',
+            nullable: true,
+            description: 'Lisensi & sertifikasi (JSON bebas: array/objek)',
+            additionalProperties: true,
+          },
+          skills: {
+            type: 'object',
+            nullable: true,
+            description: 'Keahlian (JSON bebas: array string/objek)',
+            additionalProperties: true,
+          },
           createdAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      UpdateProfileRequest: {
+        type: 'object',
+        description:
+          'Payload pembaruan profil (partial update). SEMUA field opsional: hanya field yang dikirim yang diubah. Field JSON (careerHistory, education, certifications, skills) menerima objek/array (application/json) atau string JSON (multipart/form-data).',
+        properties: {
+          name: { type: 'string', description: 'Nama lengkap pengguna', example: 'Budi Santoso' },
+          phone: {
+            type: 'string',
+            nullable: true,
+            description: 'Nomor telepon/WhatsApp',
+            example: '081234567890',
+          },
+          location: {
+            type: 'string',
+            nullable: true,
+            description: 'Lokasi/kota domisili',
+            example: 'Bandung',
+          },
+          avatarUrl: {
+            type: 'string',
+            nullable: true,
+            description:
+              'URL/path foto profil. Dapat diisi langsung, atau diunggah sebagai berkas gambar pada multipart/form-data (field apa pun, mis. avatar/photo/file).',
+            example: '/uploads/avatars/avatar-1712345678.jpg',
+          },
+          isFreshGraduate: {
+            type: 'boolean',
+            nullable: true,
+            description: 'Penanda Fresh Graduate',
+            example: true,
+          },
+          careerHistory: {
+            type: 'object',
+            nullable: true,
+            description: 'Riwayat karir/pengalaman kerja (array/objek JSON atau string JSON)',
+            additionalProperties: true,
+            example: [{ company: 'MOI Brands', role: 'Barista', year: '2023-2024' }],
+          },
+          education: {
+            type: 'object',
+            nullable: true,
+            description: 'Riwayat pendidikan (array/objek JSON atau string JSON)',
+            additionalProperties: true,
+            example: [{ school: 'SMK Negeri 1', degree: 'SMA/SMK', year: '2022' }],
+          },
+          certifications: {
+            type: 'object',
+            nullable: true,
+            description: 'Lisensi & sertifikasi (array/objek JSON atau string JSON)',
+            additionalProperties: true,
+            example: [{ name: 'Barista Certification', issuer: 'MOI Academy', year: '2024' }],
+          },
+          skills: {
+            type: 'array',
+            nullable: true,
+            description: 'Keahlian (array string atau string JSON)',
+            items: { type: 'string' },
+            example: ['Customer Service', 'Latte Art', 'POS System'],
+          },
         },
       },
       Job: {
@@ -392,7 +572,8 @@ export const swaggerSpec = {
       get: {
         tags: ['Authentication'],
         summary: 'Mendapatkan Data Profil Pengguna Login',
-        description: 'Mengambil data profil pengguna yang sedang login berdasarkan JWT token.',
+        description:
+          'Mengambil seluruh field profil pengguna yang sedang login berdasarkan JWT token (tanpa field sensitif password): id, name, email, role, phone, location, avatarUrl, isFreshGraduate, careerHistory, education, certifications, skills, createdAt.',
         security: [{ bearerAuth: [] }],
         responses: {
           '200': {
@@ -433,6 +614,34 @@ export const swaggerSpec = {
           },
         },
       },
+    },
+    '/api/profile': {
+      get: {
+        tags: ['Profile'],
+        summary: 'Mendapatkan Profil Pengguna Login',
+        description:
+          'Mengambil seluruh field profil user yang sedang login (tanpa field sensitif password). Data profil yang sama juga tersedia pada GET /api/auth/user.',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': {
+            description: 'Data profil ditemukan',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    user: { $ref: '#/components/schemas/User' },
+                  },
+                },
+              },
+            },
+          },
+          '401': { description: 'Token tidak valid atau tidak disertakan' },
+          '404': { description: 'User tidak ditemukan' },
+        },
+      },
+      put: updateProfileOperation,
+      patch: updateProfileOperation,
     },
     '/api/jobs': {
       get: {

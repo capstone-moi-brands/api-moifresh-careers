@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { db } from '../prisma/db';
+import { serializeUser } from './profile.controller';
 
 export const register = async (req: Request, res: Response): Promise<void> => {
     try {
@@ -96,15 +97,10 @@ export const getUserData = async (req: Request, res: Response): Promise<void> =>
             return;
         }
 
-        res.status(200).json({
-            user: {
-                id: user.id,
-                name: user.name,
-                email: user.email,
-                role: user.role,
-                createdAt: user.createdAt,
-            },
-        });
+        // `serializeUser` menyertakan SELURUH field profil (name, phone, location,
+        // avatarUrl, isFreshGraduate, careerHistory, education, certifications,
+        // skills) namun TANPA field sensitif `password`.
+        res.status(200).json({ user: serializeUser(user) });
     } catch (error) {
         res.status(500).json({ message: 'Error server', error });
     }

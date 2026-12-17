@@ -7,6 +7,7 @@ import authRoutes from './routes/auth.routes';
 import jobRoutes from './routes/job.routes';
 import applicationRoutes from './routes/application.routes';
 import screeningRoutes from './routes/screening.routes';
+import profileRoutes from './routes/profile.routes';
 import { setupSwagger } from './docs/swagger';
 
 const app = express();
@@ -56,6 +57,8 @@ app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
 setupSwagger(app);
 
 app.use('/api/auth', authRoutes);
+// Fitur "Perbarui Profil": GET/PUT/PATCH /api/profile (dengan authenticateToken).
+app.use('/api/profile', profileRoutes);
 app.use('/api/jobs', jobRoutes);
 app.use('/api/applications', applicationRoutes);
 app.use('/api/screenings', screeningRoutes);
