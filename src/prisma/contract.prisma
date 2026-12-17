@@ -13,6 +13,9 @@ enum JobStatus {
 enum ApplicationStatus {
   PENDING
   SCREENED
+  // Tahap "Wawancara" pada UI HRD. Nilai enum kanonik berbahasa Inggris; controller
+  // memetakan label Indonesia (Wawancara/Diterima/Ditolak) ke nilai ini.
+  INTERVIEW
   REJECTED
   ACCEPTED
 }
@@ -57,6 +60,14 @@ model Application {
   jobId     String
   cvUrl     String
   status    ApplicationStatus @default(PENDING)
+  // Pesan/catatan dari HRD yang ditampilkan pada halaman status lamaran pelamar.
+  // `hrMessage` bersifat kanonik; `hrNote` disimpan sebagai cermin (mirror) agar
+  // field apa pun yang dibaca frontend (hrMessage/hrNote) tetap berisi pesan HRD
+  // terbaru. Keduanya nullable & aditif agar migrasi tidak merusak data lama.
+  hrMessage       String?
+  hrNote          String?
+  // Waktu terakhir HRD mengubah status/pesan lamaran ini (diisi oleh controller).
+  statusUpdatedAt DateTime?
   // Field tambahan opsional dari form pelamaran (semuanya nullable agar migrasi
   // bersifat aditif dan tidak merusak data/migrasi yang sudah ada).
   expectedSalary       String?

@@ -27,10 +27,6 @@ const isDuplicateApplicationError = (error: unknown): boolean => {
 
 const DUPLICATE_APPLICATION_MESSAGE = 'Anda sudah melamar pada lowongan ini.';
 
-// Batas panjang teks surat lamaran (jumlah karakter) sesuai ketentuan form pelamaran.
-const COVER_LETTER_MIN_LENGTH = 200;
-const COVER_LETTER_MAX_LENGTH = 600;
-
 // Menyeragamkan nama field agar pencocokan tidak sensitif huruf besar/kecil & pemisah
 // (mis. `coverLetter`, `cover_letter`, dan `surat-lamaran` dianggap sama).
 const normalizeFieldName = (name: string): string => name.replace(/[\s._-]/g, '').toLowerCase();
@@ -130,6 +126,79 @@ const isScreeningOptedOut = (body: Record<string, unknown>): boolean => {
     return method === 'manual' || method === 'off' || method === 'none';
 };
 
+// ---------------------------------------------------------------------------
+// Sinkronisasi status seleksi & pesan HRD.
+//
+// Nilai enum `ApplicationStatus` (contract.prisma) bersifat kanonik berbahasa
+// Inggris: PENDING | SCREENED | INTERVIEW | REJECTED | ACCEPTED. UI HRD
+// menampilkan tahap seleksi dalam Bahasa Indonesia (Wawancara/Diterima/Ditolak),
+// sehingga nilai yang dikirim frontend dinormalisasi lebih dulu ke nilai kanonik.
+// ---------------------------------------------------------------------------
+
+type ApplicationStatusValue = 'PENDING' | 'SCREENED' | 'INTERVIEW' | 'REJECTED' | 'ACCEPTED';
+
+// Status kanonik yang boleh disimpan (selaras dengan enum contract.prisma).
+const ALLOWED_APPLICATION_STATUSES: readonly ApplicationStatusValue[] = [
+    'PENDING',
+    'SCREENED',
+    'INTERVIEW',
+    'REJECTED',
+    'ACCEPTED',
+];
+
+// Pemetaan alias (termasuk label Bahasa Indonesia) -> nilai enum kanonik.
+// Pencocokan tidak sensitif huruf besar/kecil maupun pemisah (mis. "Wawancara",
+// "wawancara", "di-terima" tetap dikenali).
+const APPLICATION_STATUS_ALIASES: Record<string, ApplicationStatusValue> = {
+    PENDING: 'PENDING',
+    MENUNGGU: 'PENDING',
+    SCREENED: 'SCREENED',
+    SCREENING: 'SCREENED',
+    SELEKSI: 'SCREENED',
+    INTERVIEW: 'INTERVIEW',
+    WAWANCARA: 'INTERVIEW',
+    INTERVIEWED: 'INTERVIEW',
+    ACCEPTED: 'ACCEPTED',
+    ACCEPT: 'ACCEPTED',
+    DITERIMA: 'ACCEPTED',
+    HIRED: 'ACCEPTED',
+    LOLOS: 'ACCEPTED',
+    REJECTED: 'REJECTED',
+    REJECT: 'REJECTED',
+    DITOLAK: 'REJECTED',
+    GAGAL: 'REJECTED',
+};
+
+// Menormalkan nilai status dari body/query menjadi nilai enum kanonik, atau
+// `undefined` bila tidak dikenali.
+const normalizeApplicationStatus = (value: unknown): ApplicationStatusValue | undefined => {
+    if (typeof value !== 'string') return undefined;
+    const key = value.replace(/[\s._-]/g, '').toUpperCase();
+    return APPLICATION_STATUS_ALIASES[key];
+};
+
+// Nama field yang mungkin dipakai frontend untuk pesan/catatan HRD. Nilai pertama
+// yang terisi dipakai lalu disimpan ke kolom `hrMessage` (kanonik) & `hrNote`.
+const HR_MESSAGE_FIELDS = [
+    'hrMessage',
+    'hrNote',
+    'hrdNote',
+    'hrResponse',
+    'message',
+    'note',
+    'catatan',
+    'pesan',
+] as const;
+
+// Mengambil pesan/catatan HRD dari body (menerima berbagai alias field).
+const extractHrMessage = (body: Record<string, unknown>): string | undefined => {
+    for (const field of HR_MESSAGE_FIELDS) {
+        const value = toOptionalString(body[field]);
+        if (value !== undefined) return value;
+    }
+    return undefined;
+};
+
 export const applyJob = async (req: Request, res: Response): Promise<void> => {
     try {
         const userId = req.user?.id;
@@ -165,37 +234,21 @@ export const applyJob = async (req: Request, res: Response): Promise<void> => {
             return;
         }
 
-        // --- Validasi Surat Lamaran (WAJIB: teks 200–600 karakter ATAU berkas unggahan) ---
+        // --- Surat Lamaran (OPSIONAL) ---
+        // `coverLetter` diterima sebagai string teks apa pun (mis. langsung diketik di
+        // form) TANPA menuntut unggah berkas surat lamaran terpisah. Bila pelamar
+        // mengirim berkas surat lamaran, lokasi berkasnya dipakai sebagai alternatif.
+        // Bila keduanya kosong, kolom `coverLetter` dibiarkan null (sesuai kontrak
+        // nullable `coverLetter String?`).
         const coverLetterText =
             toOptionalString(body['coverLetter']) ?? toOptionalString(body['suratLamaran']);
         const coverLetterFile = findUploadedFile(req, COVER_LETTER_FILE_FIELDS);
 
-        const hasValidCoverLetterText =
-            coverLetterText !== undefined &&
-            coverLetterText.length >= COVER_LETTER_MIN_LENGTH &&
-            coverLetterText.length <= COVER_LETTER_MAX_LENGTH;
-
-        if (!coverLetterFile && coverLetterText === undefined) {
-            res.status(400).json({
-                message: `Surat lamaran wajib disertakan: isi teks surat lamaran (${COVER_LETTER_MIN_LENGTH}–${COVER_LETTER_MAX_LENGTH} karakter) atau unggah berkas surat lamaran!`,
-            });
-            return;
-        }
-
-        if (!coverLetterFile && !hasValidCoverLetterText) {
-            res.status(400).json({
-                message: `Teks surat lamaran harus ${COVER_LETTER_MIN_LENGTH}–${COVER_LETTER_MAX_LENGTH} karakter (saat ini ${coverLetterText?.length ?? 0} karakter)!`,
-            });
-            return;
-        }
-
-        // Nilai untuk kolom `coverLetter`: utamakan teks yang valid; bila pelamar hanya
-        // mengunggah berkas, simpan lokasi berkasnya agar HRD tetap dapat mengaksesnya.
-        const coverLetter = hasValidCoverLetterText
-            ? coverLetterText
-            : coverLetterFile
-                ? buildUploadedFileUrl(coverLetterFile)
-                : undefined;
+        // Nilai untuk kolom `coverLetter`: utamakan teks yang dikirim; bila pelamar
+        // hanya mengunggah berkas, simpan lokasi berkasnya agar HRD tetap dapat
+        // mengaksesnya; jika keduanya kosong, simpan null (opsional).
+        const coverLetter =
+            coverLetterText ?? (coverLetterFile ? buildUploadedFileUrl(coverLetterFile) : undefined);
 
         const job = await db.orm.public.Job.where({ id: String(jobId) }).first();
         if (!job) {
@@ -218,8 +271,8 @@ export const applyJob = async (req: Request, res: Response): Promise<void> => {
         }
 
         // Field tambahan dari form pelamaran dipetakan ke kolom Application.
-        // `coverLetter` sudah dinormalisasi & divalidasi di atas (teks 200–600 karakter
-        // atau berkas surat lamaran yang diunggah).
+        // `coverLetter` sudah dinormalisasi di atas: berupa teks apa pun (opsional)
+        // atau lokasi berkas surat lamaran bila pelamar mengunggahnya.
         const expectedSalary = toOptionalString(body['expectedSalary']);
         const qualification = toOptionalString(body['qualification']);
         const questionnaireAnswers = toQuestionnaireAnswers(
@@ -312,8 +365,11 @@ export const getAllApplications = async (req: Request, res: Response): Promise<v
             query = query.where({ jobId });
         }
 
-        if (status && typeof status === 'string' && ['PENDING', 'SCREENED', 'ACCEPTED', 'REJECTED'].includes(status)) {
-            query = query.where({ status: status as 'PENDING' | 'SCREENED' | 'ACCEPTED' | 'REJECTED' });
+        // Filter status menerima nilai kanonik maupun label Indonesia (Wawancara/
+        // Diterima/Ditolak) melalui normalisasi yang sama dengan update status.
+        const normalizedStatus = normalizeApplicationStatus(status);
+        if (normalizedStatus) {
+            query = query.where({ status: normalizedStatus });
         }
 
         let applications = await query
@@ -442,15 +498,25 @@ export const getApplicationById = async (req: Request, res: Response): Promise<v
     }
 };
 
+/**
+ * Memperbarui status tahap seleksi & pesan HRD untuk sebuah lamaran (khusus HR).
+ *
+ * Menerima `status` dalam bentuk kanonik (PENDING/SCREENED/INTERVIEW/ACCEPTED/
+ * REJECTED) maupun label UI HRD berbahasa Indonesia (Wawancara -> INTERVIEW,
+ * Diterima -> ACCEPTED, Ditolak -> REJECTED). Pesan/catatan HRD opsional dibaca
+ * dari field `hrMessage`, `hrNote`, `message`, `catatan`, atau `pesan`, lalu
+ * disimpan ke kolom `hrMessage` (kanonik) & `hrNote` (cermin) di PostgreSQL.
+ */
 export const updateApplicationStatus = async (req: Request, res: Response): Promise<void> => {
     try {
         const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-        const { status } = req.body;
+        const body = (req.body ?? {}) as Record<string, unknown>;
 
-        const allowedStatuses = ['PENDING', 'SCREENED', 'ACCEPTED', 'REJECTED'];
-        if (!status || !allowedStatuses.includes(status)) {
+        // Normalisasi status (mendukung label Bahasa Indonesia dari UI HRD).
+        const status = normalizeApplicationStatus(body['status']);
+        if (!status) {
             res.status(400).json({
-                message: `Status tidak valid! Pilihan: ${allowedStatuses.join(', ')}`,
+                message: `Status tidak valid! Pilihan: ${ALLOWED_APPLICATION_STATUSES.join(', ')} (atau label Wawancara/Diterima/Ditolak).`,
             });
             return;
         }
@@ -464,12 +530,118 @@ export const updateApplicationStatus = async (req: Request, res: Response): Prom
             return;
         }
 
+        // Pesan/catatan HRD opsional. Bila tidak dikirim, nilai lama dipertahankan
+        // (Prisma mengabaikan field bernilai `undefined`).
+        const hrMessage = extractHrMessage(body);
+
+        // Simpan perubahan status & pesan HRD langsung ke PostgreSQL via Prisma.
+        // `hrNote` ditulis sebagai cermin `hrMessage` agar field apa pun yang dibaca
+        // frontend (hrMessage/hrNote) selalu berisi pesan HRD terbaru.
+        await db.orm.public.Application
+            .where({ id: String(id) })
+            .update({
+                status,
+                statusUpdatedAt: new Date(),
+                ...(hrMessage !== undefined ? { hrMessage, hrNote: hrMessage } : {}),
+            });
+
+        // Sinkronkan kuota terisi (`filledQuota`) pada lowongan terkait dengan
+        // transisi status lamaran ini: +1 saat lamaran masuk ke ACCEPTED (dari
+        // status selain ACCEPTED), dan -1 saat keluar dari ACCEPTED ke status lain
+        // (dirapikan agar tidak pernah bernilai negatif). `filledQuota` nullable,
+        // sehingga nilai kosong diperlakukan sebagai 0.
+        const previousStatus = existingApplication.status;
+        const becomesAccepted = status === 'ACCEPTED' && previousStatus !== 'ACCEPTED';
+        const leavesAccepted = previousStatus === 'ACCEPTED' && status !== 'ACCEPTED';
+
+        if (becomesAccepted || leavesAccepted) {
+            const job = await db.orm.public.Job
+                .where({ id: existingApplication.jobId })
+                .first();
+
+            if (job) {
+                const currentFilledQuota = job.filledQuota ?? 0;
+                const nextFilledQuota = becomesAccepted
+                    ? currentFilledQuota + 1
+                    : Math.max(0, currentFilledQuota - 1);
+
+                await db.orm.public.Job
+                    .where({ id: existingApplication.jobId })
+                    .update({ filledQuota: nextFilledQuota });
+            }
+        }
+
+        // Ambil ulang lamaran agar respons memuat status & pesan HRD terbaru lengkap
+        // dengan relasi (user, job, screeningResult).
         const updatedApplication = await db.orm.public.Application
             .where({ id: String(id) })
-            .update({ status: status as 'PENDING' | 'SCREENED' | 'ACCEPTED' | 'REJECTED' });
+            .include('user')
+            .include('job')
+            .include('screeningResult')
+            .first();
 
         res.status(200).json({
             message: `Status lamaran berhasil diubah menjadi ${status}!`,
+            application: updatedApplication,
+        });
+    } catch (error) {
+        res.status(500).json({ message: 'Error server', error });
+    }
+};
+
+/**
+ * Menyimpan pesan/catatan HRD untuk sebuah lamaran (khusus HR) TANPA mengubah
+ * status tahap seleksi yang sedang berjalan.
+ *
+ * Dipakai tombol "Simpan Catatan" pada UI HRD yang mengirim nilai pada field
+ * `hrdNote` (atau alias `hrMessage`/`hrNote`). Nilai dinormalisasi melalui
+ * `extractHrMessage`, lalu disimpan ke kolom `hrMessage` (kanonik) & `hrNote`
+ * (cermin) sekaligus memperbarui `statusUpdatedAt` sebagai penanda aktivitas
+ * terakhir. Kolom `status` sengaja TIDAK diubah.
+ */
+export const updateApplicationNote = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+        const body = (req.body ?? {}) as Record<string, unknown>;
+
+        // Menerima `hrdNote`, `hrMessage`, maupun `hrNote` (lihat HR_MESSAGE_FIELDS).
+        const hrMessage = extractHrMessage(body);
+        if (hrMessage === undefined) {
+            res.status(400).json({
+                message: 'Catatan HRD wajib diisi pada field hrdNote, hrMessage, atau hrNote!',
+            });
+            return;
+        }
+
+        const existingApplication = await db.orm.public.Application
+            .where({ id: String(id) })
+            .first();
+
+        if (!existingApplication) {
+            res.status(404).json({ message: 'Lamaran tidak ditemukan!' });
+            return;
+        }
+
+        // Simpan catatan ke `hrMessage` & `hrNote` serta tandai waktu pembaruan.
+        // `status` tidak disertakan agar tahap seleksi berjalan tetap utuh.
+        await db.orm.public.Application
+            .where({ id: String(id) })
+            .update({
+                hrMessage,
+                hrNote: hrMessage,
+                statusUpdatedAt: new Date(),
+            });
+
+        // Ambil ulang lamaran agar respons memuat catatan terbaru lengkap dengan relasi.
+        const updatedApplication = await db.orm.public.Application
+            .where({ id: String(id) })
+            .include('user')
+            .include('job')
+            .include('screeningResult')
+            .first();
+
+        res.status(200).json({
+            message: 'Catatan HRD berhasil disimpan!',
             application: updatedApplication,
         });
     } catch (error) {

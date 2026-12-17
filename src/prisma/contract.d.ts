@@ -23,7 +23,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'c4d26cfc602c5197f4cc10cfd8289127a3f3b1b1d17526e8ee5ed48ec59a9286'>;
+  StorageHashBase<'352ddbc617f1e0aa72f16a1a9306a4d638b781f8785b2d6acc47bcfb2fa2024b'>;
 export type ExecutionHash =
   ExecutionHashBase<'59bbca5e4e7e595b5a8dc6218df83b19c3aab0e02f132ff84380abb92173beb1'>;
 export type ProfileHash =
@@ -280,8 +280,8 @@ type FieldTypeOverrides = {
     readonly models: {
       readonly Application: {
         readonly status: {
-          readonly output: 'PENDING' | 'SCREENED' | 'REJECTED' | 'ACCEPTED';
-          readonly input: 'PENDING' | 'SCREENED' | 'REJECTED' | 'ACCEPTED';
+          readonly output: 'PENDING' | 'SCREENED' | 'INTERVIEW' | 'REJECTED' | 'ACCEPTED';
+          readonly input: 'PENDING' | 'SCREENED' | 'INTERVIEW' | 'REJECTED' | 'ACCEPTED';
         };
       };
       readonly Job: {
@@ -313,8 +313,8 @@ type ColumnTypeOverrides = {
   readonly public: {
     readonly Application: {
       readonly status: {
-        readonly output: 'PENDING' | 'SCREENED' | 'REJECTED' | 'ACCEPTED';
-        readonly input: 'PENDING' | 'SCREENED' | 'REJECTED' | 'ACCEPTED';
+        readonly output: 'PENDING' | 'SCREENED' | 'INTERVIEW' | 'REJECTED' | 'ACCEPTED';
+        readonly input: 'PENDING' | 'SCREENED' | 'INTERVIEW' | 'REJECTED' | 'ACCEPTED';
       };
     };
     readonly Job: {
@@ -346,6 +346,8 @@ export namespace Models {
     createdAt: FieldOutputTypes['public']['Application']['createdAt'];
     cvUrl: FieldOutputTypes['public']['Application']['cvUrl'];
     expectedSalary: FieldOutputTypes['public']['Application']['expectedSalary'];
+    hrMessage: FieldOutputTypes['public']['Application']['hrMessage'];
+    hrNote: FieldOutputTypes['public']['Application']['hrNote'];
     id: FieldOutputTypes['public']['Application']['id'];
     jobId: FieldOutputTypes['public']['Application']['jobId'];
     qualification: FieldOutputTypes['public']['Application']['qualification'];
@@ -353,6 +355,7 @@ export namespace Models {
     screeningError: FieldOutputTypes['public']['Application']['screeningError'];
     screeningStatus: FieldOutputTypes['public']['Application']['screeningStatus'];
     status: FieldOutputTypes['public']['Application']['status'];
+    statusUpdatedAt: FieldOutputTypes['public']['Application']['statusUpdatedAt'];
     userId: FieldOutputTypes['public']['Application']['userId'];
     job: public_Job;
     screeningResult: public_ScreeningResult | null;
@@ -470,6 +473,18 @@ type ContractBase = Omit<
                   readonly nullable: true;
                   readonly many: false;
                 };
+                readonly hrMessage: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly hrNote: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly id: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
@@ -518,6 +533,13 @@ type ContractBase = Omit<
                     readonly kind: 'literal';
                     readonly value: DefaultLiteralValue<'pg/text@1', 'PENDING'>;
                   };
+                  readonly many: false;
+                };
+                readonly statusUpdatedAt: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
                 readonly userId: {
@@ -883,7 +905,13 @@ type ContractBase = Omit<
           readonly valueSet: {
             readonly ApplicationStatus: {
               readonly kind: 'valueSet';
-              readonly values: readonly ['PENDING', 'SCREENED', 'REJECTED', 'ACCEPTED'];
+              readonly values: readonly [
+                'PENDING',
+                'SCREENED',
+                'INTERVIEW',
+                'REJECTED',
+                'ACCEPTED',
+              ];
             };
             readonly JobStatus: {
               readonly kind: 'valueSet';
@@ -941,6 +969,14 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly hrMessage: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly hrNote: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly id: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -968,6 +1004,14 @@ type ContractBase = Omit<
               readonly status: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly statusUpdatedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
               };
               readonly userId: {
                 readonly nullable: false;
@@ -1014,6 +1058,8 @@ type ContractBase = Omit<
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly cvUrl: { readonly column: 'cvUrl' };
                 readonly expectedSalary: { readonly column: 'expectedSalary' };
+                readonly hrMessage: { readonly column: 'hrMessage' };
+                readonly hrNote: { readonly column: 'hrNote' };
                 readonly id: { readonly column: 'id' };
                 readonly jobId: { readonly column: 'jobId' };
                 readonly qualification: { readonly column: 'qualification' };
@@ -1021,6 +1067,7 @@ type ContractBase = Omit<
                 readonly screeningError: { readonly column: 'screeningError' };
                 readonly screeningStatus: { readonly column: 'screeningStatus' };
                 readonly status: { readonly column: 'status' };
+                readonly statusUpdatedAt: { readonly column: 'statusUpdatedAt' };
                 readonly userId: { readonly column: 'userId' };
               };
             };
@@ -1332,6 +1379,7 @@ type ContractBase = Omit<
             readonly members: readonly [
               { readonly name: 'PENDING'; readonly value: 'PENDING' },
               { readonly name: 'SCREENED'; readonly value: 'SCREENED' },
+              { readonly name: 'INTERVIEW'; readonly value: 'INTERVIEW' },
               { readonly name: 'REJECTED'; readonly value: 'REJECTED' },
               { readonly name: 'ACCEPTED'; readonly value: 'ACCEPTED' },
             ];
@@ -1355,6 +1403,7 @@ type ContractBase = Omit<
           readonly ApplicationStatus: readonly [
             { readonly name: 'PENDING'; readonly value: 'PENDING' },
             { readonly name: 'SCREENED'; readonly value: 'SCREENED' },
+            { readonly name: 'INTERVIEW'; readonly value: 'INTERVIEW' },
             { readonly name: 'REJECTED'; readonly value: 'REJECTED' },
             { readonly name: 'ACCEPTED'; readonly value: 'ACCEPTED' },
           ];

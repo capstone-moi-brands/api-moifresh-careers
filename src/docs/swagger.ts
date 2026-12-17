@@ -108,8 +108,27 @@ export const swaggerSpec = {
           cvUrl: { type: 'string', example: '/uploads/cvs/cv-1712345678.pdf' },
           status: {
             type: 'string',
-            enum: ['PENDING', 'SCREENED', 'ACCEPTED', 'REJECTED'],
-            example: 'PENDING',
+            enum: ['PENDING', 'SCREENED', 'INTERVIEW', 'ACCEPTED', 'REJECTED'],
+            example: 'INTERVIEW',
+            description:
+              'Tahap seleksi. PENDING=menunggu, SCREENED=lolos screening, INTERVIEW=wawancara, ACCEPTED=diterima, REJECTED=ditolak.',
+          },
+          hrMessage: {
+            type: 'string',
+            nullable: true,
+            description: 'Pesan/catatan HRD terbaru yang ditampilkan ke pelamar.',
+            example: 'Selamat! Anda lolos ke tahap wawancara. Tim kami akan menghubungi Anda.',
+          },
+          hrNote: {
+            type: 'string',
+            nullable: true,
+            description: 'Cermin (mirror) dari hrMessage agar kompatibel dengan field hrNote.',
+          },
+          statusUpdatedAt: {
+            type: 'string',
+            format: 'date-time',
+            nullable: true,
+            description: 'Waktu terakhir status/pesan HRD diperbarui.',
           },
           expectedSalary: { type: 'string', nullable: true, example: '5000000' },
           qualification: { type: 'string', nullable: true, example: 'S1 Teknik Informatika' },
@@ -243,8 +262,22 @@ export const swaggerSpec = {
         properties: {
           status: {
             type: 'string',
-            enum: ['PENDING', 'SCREENED', 'ACCEPTED', 'REJECTED'],
-            example: 'ACCEPTED',
+            enum: ['PENDING', 'SCREENED', 'INTERVIEW', 'ACCEPTED', 'REJECTED'],
+            example: 'INTERVIEW',
+            description:
+              'Tahap seleksi baru. Menerima nilai kanonik maupun label UI HRD: Wawancara=INTERVIEW, Diterima=ACCEPTED, Ditolak=REJECTED.',
+          },
+          hrMessage: {
+            type: 'string',
+            nullable: true,
+            description: 'Pesan/catatan HRD yang ditampilkan ke pelamar (opsional).',
+            example: 'Selamat! Anda lanjut ke tahap wawancara pada 20 Des 2026 pukul 10:00.',
+          },
+          hrNote: {
+            type: 'string',
+            nullable: true,
+            description:
+              'Alias pesan HRD (opsional). Disimpan sebagai cermin dari hrMessage bila diisi.',
           },
         },
       },
@@ -651,10 +684,11 @@ export const swaggerSpec = {
           {
             name: 'status',
             in: 'query',
-            description: 'Filter berdasarkan status lamaran',
+            description:
+              'Filter berdasarkan status lamaran (menerima nilai kanonik atau label Wawancara/Diterima/Ditolak)',
             schema: {
               type: 'string',
-              enum: ['PENDING', 'SCREENED', 'ACCEPTED', 'REJECTED'],
+              enum: ['PENDING', 'SCREENED', 'INTERVIEW', 'ACCEPTED', 'REJECTED'],
             },
           },
           {
@@ -698,7 +732,7 @@ export const swaggerSpec = {
         tags: ['Applications'],
         summary: 'Mengajukan Lamaran Kerja & Auto AI Screening (Khusus Pelamar)',
         description:
-          'Pelamar WAJIB menyertakan CV/Resumé berformat PDF (unggah berkas atau field cvUrl) dan surat lamaran berupa teks 200–600 karakter atau berkas unggahan surat lamaran. Bila salah satunya kosong, server mengembalikan 400 Bad Request. Sistem akan otomatis menjalankan AI Screening.',
+          'Pelamar WAJIB menyertakan CV/Resumé berformat PDF (unggah berkas atau field cvUrl). Surat lamaran (coverLetter) bersifat OPSIONAL: cukup dikirim sebagai string teks apa pun tanpa perlu mengunggah berkas surat lamaran terpisah. Sistem akan otomatis menjalankan AI Screening.',
         security: [{ bearerAuth: [] }],
         requestBody: {
           required: true,
@@ -734,7 +768,7 @@ export const swaggerSpec = {
                   coverLetter: {
                     type: 'string',
                     description:
-                      'Teks surat lamaran / cover letter pelamar (wajib 200–600 karakter bila tidak mengunggah berkas surat lamaran)',
+                      'Teks surat lamaran / cover letter pelamar sebagai string (OPSIONAL). Tidak menuntut unggah berkas surat lamaran terpisah; bila kosong, kolom disimpan null.',
                   },
                   suratLamaran: {
                     type: 'string',
@@ -778,7 +812,7 @@ export const swaggerSpec = {
           },
           '400': {
             description:
-              'CV/Resumé (PDF) atau surat lamaran (teks 200–600 karakter / berkas) tidak disertakan, format berkas tidak valid, datanya tidak lengkap, atau lowongan sudah tutup',
+              'CV/Resumé (PDF) tidak disertakan, format berkas tidak valid, datanya tidak lengkap, atau lowongan sudah tutup',
           },
           '401': { description: 'Tidak terotentikasi' },
           '403': { description: 'Akses ditolak (Bukan role APPLICANT)' },
@@ -892,12 +926,57 @@ export const swaggerSpec = {
           '404': { description: 'Lamaran tidak ditemukan' },
         },
       },
+      put: {
+        tags: ['Applications'],
+        summary: 'Update Status Lamaran & Pesan HRD (Khusus HR)',
+        description:
+          'Alias dari PATCH /api/applications/{id}/status. Mengubah tahap seleksi (PENDING/SCREENED/INTERVIEW/ACCEPTED/REJECTED atau label Wawancara/Diterima/Ditolak) sekaligus menyimpan pesan HRD (hrMessage/hrNote).',
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            name: 'id',
+            in: 'path',
+            required: true,
+            description: 'ID Lamaran Kerja (UUID)',
+            schema: { type: 'string' },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/UpdateApplicationStatusRequest' },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: 'Status lamaran berhasil diubah',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    message: { type: 'string' },
+                    application: { $ref: '#/components/schemas/Application' },
+                  },
+                },
+              },
+            },
+          },
+          '400': { description: 'Status tidak valid' },
+          '401': { description: 'Tidak terotentikasi' },
+          '403': { description: 'Akses ditolak (Bukan role HR)' },
+          '404': { description: 'Lamaran tidak ditemukan' },
+        },
+      },
     },
     '/api/applications/{id}/status': {
       patch: {
         tags: ['Applications'],
-        summary: 'Update Status Lamaran (Khusus HR)',
-        description: 'HR dapat mengubah status lamaran menjadi PENDING, SCREENED, ACCEPTED, atau REJECTED.',
+        summary: 'Update Status Lamaran & Pesan HRD (Khusus HR)',
+        description:
+          'HR dapat mengubah tahap seleksi lamaran menjadi PENDING, SCREENED, INTERVIEW (Wawancara), ACCEPTED (Diterima), atau REJECTED (Ditolak), sekaligus menyimpan pesan/catatan HRD (hrMessage/hrNote) yang akan tampil pada riwayat lamaran pelamar. Tersedia juga alias endpoint PATCH/PUT /api/applications/{id}.',
         security: [{ bearerAuth: [] }],
         parameters: [
           {
