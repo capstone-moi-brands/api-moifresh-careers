@@ -113,3 +113,86 @@ export const logout = (_req: Request, res: Response): void => {
   res.clearCookie("token", { path: "/" });
   res.status(200).json({ message: "Logout berhasil!" });
 };
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Mengambil daftar akun dengan role HR (khusus HR).
+ * Mengembalikan seluruh field profil aman tanpa password.
+ */
+export const getHrAccounts = async (
+  _req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    const accounts = await db.orm.public.User.where({ role: "HR" })
+      .orderBy((u) => u.createdAt.desc())
+      .all();
+
+    res.status(200).json({
+      total: accounts.length,
+      accounts: accounts.map(serializeUser),
+    });
+  } catch (error) {
+    res.status(500).json({ message: "Error server", error });
+  }
+};
+
+/**
+ * Membuat akun HR baru (khusus HR yang sedang login) tanpa mengubah cookie
+ * atau sesi autentikasi admin HR yang sedang aktif.
+ */
+export const createHrAccount = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const name = typeof body["name"] === "string" ? body["name"].trim() : "";
+    const email =
+      typeof body["email"] === "string"
+        ? body["email"].trim().toLowerCase()
+        : "";
+    const password =
+      typeof body["password"] === "string" ? body["password"] : "";
+
+    if (!name) {
+      res.status(400).json({ message: "Nama lengkap wajib diisi!" });
+      return;
+    }
+
+    if (!email || !EMAIL_PATTERN.test(email)) {
+      res.status(400).json({ message: "Format email tidak valid!" });
+      return;
+    }
+
+    if (password.length < 6) {
+      res
+        .status(400)
+        .json({ message: "Password minimal harus 6 karakter!" });
+      return;
+    }
+
+    const existingUser = await db.orm.public.User.where({ email }).first();
+    if (existingUser) {
+      res.status(409).json({ message: "Email sudah terdaftar!" });
+      return;
+    }
+
+    const hashedPassword = await bcrypt.hash(password, 10);
+
+    const newUser = await db.orm.public.User.create({
+      name,
+      email,
+      password: hashedPassword,
+      role: "HR",
+    });
+
+    res.status(201).json({
+      message: `Akun HR untuk ${newUser.email} berhasil dibuat!`,
+      user: serializeUser(newUser),
+    });
+  } catch (error) {
+    res.status(500).json({ message: "Error server", error });
+  }
+};
