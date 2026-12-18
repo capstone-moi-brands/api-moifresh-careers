@@ -1226,6 +1226,61 @@ export const swaggerSpec = {
         },
       },
     },
+    '/api/applications/{id}/send-email': {
+      post: {
+        tags: ['Applications'],
+        summary: 'Kirim Email Status Seleksi ke Pelamar via Resend (Khusus HR)',
+        description:
+          'Mengirim email HTML berbahasa Indonesia ke alamat email pelamar sesuai status keputusan HRD yang aktif (INTERVIEW, ACCEPTED, atau REJECTED).',
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            name: 'id',
+            in: 'path',
+            required: true,
+            description: 'ID Lamaran Kerja (UUID)',
+            schema: { type: 'string' },
+          },
+        ],
+        responses: {
+          '200': {
+            description: 'Email berhasil dikirim melalui Resend',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    message: { type: 'string' },
+                    email: {
+                      type: 'object',
+                      properties: {
+                        id: { type: 'string' },
+                        to: { type: 'string' },
+                        intendedTo: { type: 'string' },
+                        isTestingRedirect: { type: 'boolean' },
+                        from: { type: 'string' },
+                        subject: { type: 'string' },
+                        status: {
+                          type: 'string',
+                          enum: ['INTERVIEW', 'ACCEPTED', 'REJECTED'],
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          '400': {
+            description: 'Status belum masuk tahap keputusan HRD (Wawancara/Diterima/Ditolak) atau email pelamar kosong',
+          },
+          '401': { description: 'Tidak terotentikasi' },
+          '403': { description: 'Akses ditolak (Bukan role HR)' },
+          '404': { description: 'Lamaran tidak ditemukan' },
+          '502': { description: 'Gagal mengirim email melalui layanan Resend' },
+        },
+      },
+    },
     '/api/screenings/{applicationId}': {
       post: {
         tags: ['AI Screening'],

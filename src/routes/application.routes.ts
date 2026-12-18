@@ -7,6 +7,7 @@ import {
     getApplicationById,
     updateApplicationStatus,
     updateApplicationNote,
+    sendApplicationEmail,
 } from '../controllers/application.controller';
 import { authenticateToken, authorizeRoles } from '../middlewares/auth.middleware';
 import { uploadApplicationFiles } from '../middlewares/upload.middleware';
@@ -26,6 +27,8 @@ router.patch('/:id/status', authenticateToken, authorizeRoles('HR'), updateAppli
 // Simpan catatan HRD saja (khusus HR) tanpa mengubah status lamaran. Menerima
 // field `hrdNote`/`hrMessage`/`hrNote` dari UI HRD.
 router.patch('/:id/note', authenticateToken, authorizeRoles('HR'), updateApplicationNote);
+// Kirim email status keputusan HRD (INTERVIEW / ACCEPTED / REJECTED) ke pelamar via Resend.
+router.post('/:id/send-email', authenticateToken, authorizeRoles('HR'), sendApplicationEmail);
 router.patch('/:id', authenticateToken, authorizeRoles('HR'), updateApplicationStatus);
 router.put('/:id', authenticateToken, authorizeRoles('HR'), updateApplicationStatus);
 
